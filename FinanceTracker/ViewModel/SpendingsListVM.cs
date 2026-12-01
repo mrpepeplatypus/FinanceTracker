@@ -1,0 +1,129 @@
+using FinanceTracker.Model;
+using LiveCharts;
+using LiveCharts.Configurations;
+using LiveCharts.Wpf;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace FinanceTracker.ViewModel
+{
+    public class SpendingsListVM
+    {
+        public ObservableCollection<SpendingsListModel> Spendings { get; set; }
+        public SeriesCollection PieChartSpendings { get; set; }
+        public ICommand AddCommand { get; }
+        public ICommand RemoveCommand { get; }
+
+        private static Brush Hex(string hex)
+        {
+            var brush = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+            brush.Freeze();
+            return brush;
+        }
+
+        private readonly List<Brush> _colorPalette = new()
+        {
+            Hex("#2ECC71"),
+            Hex("#3498DB"),
+            Hex("#E74C3C"),
+            Hex("#F1C40F"),
+            Hex("#9B59B6"),
+            Hex("#E67E22"),
+            Hex("#1ABC9C"),
+            Hex("#E84393"),
+            Hex("#34495E"),
+            Hex("#00CEC9")
+        };
+
+        private Brush GetNextColor()
+        {
+            var usedColors = Spendings.Select(s => s.Color).Where(c => c != null).ToHashSet();
+            var available = _colorPalette.FirstOrDefault(b => !usedColors.Contains(b));
+            if (available != null)
+                return available;
+
+            return _colorPalette[Spendings.Count % _colorPalette.Count];
+        }
+
+        public SpendingsListVM()
+        {
+            Spendings = new ObservableCollection<SpendingsListModel>
+            {
+                new SpendingsListModel { Name = "Rent", Value = 1000 },
+                new SpendingsListModel { Name = "Groceries", Value = 250 }
+            };
+
+            PieChartSpendings = new SeriesCollection();
+
+            foreach (var element in Spendings)
+            {
+                AddSpendingToChart(element);
+            }
+
+            AddCommand = new RelayCommand(ExecuteAdd);
+            RemoveCommand = new RelayCommand<SpendingsListModel>(ExecuteRemove);
+        }
+
+        private void ExecuteAdd()
+        {
+            var newSpending = new SpendingsListModel
+            {
+                Name = "New Spending",
+                Value = 100,
+                Color = GetNextColor()
+            };
+
+            Spendings.Add(newSpending);
+            AddSpendingToChart(newSpending);
+        }
+
+        private void AddSpendingToChart(SpendingsListModel item)
+        {
+            if (item.Color == null)
+            {
+                item.Color = GetNextColor();
+            }
+
+            var series = new PieSeries
+            {
+                Values = new ChartValues<SpendingsListModel> { item },
+                Configuration = Mappers.Pie<SpendingsListModel>().Value(model => (double)model.Value),
+                DataLabels = true,
+                Tag = item,
+                Fill = item.Color
+            };
+
+            BindingOperations.SetBinding(series, PieSeries.TitleProperty, new Binding("Name") { Source = item });
+            BindingOperations.SetBinding(series, PieSeries.FillProperty, new Binding("Color") { Source = item });
+
+            PieChartSpendings.Add(series);
+        }
+
+        private void RemoveSpendingFromChart(SpendingsListModel item)
+        {
+            var seriesToRemove = PieChartSpendings
+                .OfType<PieSeries>()
+                .FirstOrDefault(s => ReferenceEquals(s.Tag, item) || (s.Values != null && s.Values.Cast<object>().Contains(item)));
+
+            if (seriesToRemove != null)
+            {
+                BindingOperations.ClearAllBindings(seriesToRemove);
+                PieChartSpendings.Remove(seriesToRemove);
+            }
+        }
+
+        private void ExecuteRemove(SpendingsListModel itemToRemove)
+        {
+            if (itemToRemove != null && Spendings.Contains(itemToRemove))
+            {
+                Spendings.Remove(itemToRemove);
+                RemoveSpendingFromChart(itemToRemove);
+            }
+        }
+    }
+}
+

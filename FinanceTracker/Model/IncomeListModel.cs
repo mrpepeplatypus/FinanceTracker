@@ -53,7 +53,6 @@ namespace FinanceTracker.ViewModel
                     // When the value was changed
                     LastEdited = DateTime.Now;
                     OnPropertyChanged();
-                
                 } 
             }
         }

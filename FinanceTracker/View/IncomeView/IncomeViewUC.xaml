@@ -47,8 +47,7 @@
                                         <TextBlock Text="{Binding Name}" 
                                         VerticalAlignment="Center" 
                                         FontSize="15"
-                                        Foreground="White"
-                                                   />
+                                        Foreground="White"/>
                                 </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
