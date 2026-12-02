@@ -1,21 +1,21 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Media;
 
-namespace FinanceTracker.ViewModel
+namespace FinanceTracker.Model
 {
     public class IncomeListModel : INotifyPropertyChanged
     {
         public event PropertyChangedEventHandler? PropertyChanged;
+
+        private readonly Stack<(decimal Value, DateTime? LastEdited)> _history = new();
         private decimal _value;
         private string _name = string.Empty;
+        private string _amountToAdd = string.Empty;
         private Brush? _color;
-        private DateTime _lastEdited;
+        private DateTime? _lastEdited;
 
         public Brush? Color
         {
@@ -29,6 +29,7 @@ namespace FinanceTracker.ViewModel
                 }
             }
         }
+
         public string Name
         {
             get => _name;
@@ -45,29 +46,71 @@ namespace FinanceTracker.ViewModel
         public decimal Value
         {
             get => _value;
-            set
+            private set
             {
                 if (_value != value)
                 {
                     _value = value;
-                    // When the value was changed
-                    LastEdited = DateTime.Now;
                     OnPropertyChanged();
-                } 
+                }
             }
         }
 
-        public DateTime LastEdited
+        public string AmountToAdd
+        {
+            get => _amountToAdd;
+            set
+            {
+                if (_amountToAdd != value)
+                {
+                    _amountToAdd = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public DateTime? LastEdited
         {
             get => _lastEdited;
             private set
             {
-                _lastEdited = value;
-                OnPropertyChanged();
+                if (_lastEdited != value)
+                {
+                    _lastEdited = value;
+                    OnPropertyChanged();
+                }
             }
         }
 
+        public bool CanUndo => _history.Count > 0;
 
+        public void AddValue(decimal amount)
+        {
+            if (amount <= 0)
+            {
+                return;
+            }
+
+            _history.Push((_value, _lastEdited));
+            Value += amount;
+            LastEdited = DateTime.Now;
+            AmountToAdd = string.Empty;
+            OnPropertyChanged(nameof(CanUndo));
+        }
+
+        public bool Undo()
+        {
+            if (_history.Count == 0)
+            {
+                return false;
+            }
+
+            var (previousValue, previousLastEdited) = _history.Pop();
+            Value = previousValue;
+            LastEdited = previousLastEdited;
+            OnPropertyChanged(nameof(CanUndo));
+            return true;
+        }
 
         protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
         {

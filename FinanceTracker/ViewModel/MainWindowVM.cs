@@ -19,6 +19,7 @@ namespace FinanceTracker.ViewModel
                 {
                     _currentView = value;
                     OnPropertyChanged();
+                    CommandManager.InvalidateRequerySuggested();
                 }
             }
         }
@@ -30,9 +31,15 @@ namespace FinanceTracker.ViewModel
         public MainWindowVM()
         {
             // Fresh VM instances avoid reparenting LiveCharts PieSeries elements across views.
-            ShowIncomesCommand = new RelayCommand(() => CurrentView = new IncomeListVM());
-            ShowSpendingsCommand = new RelayCommand(() => CurrentView = new SpendingsListVM());
-            ShowInvestmentsCommand = new RelayCommand(() => CurrentView = new InvestmentsListVM());
+            ShowIncomesCommand = new RelayCommand(
+                () => CurrentView = new IncomeListVM(),
+                () => CurrentView is not IncomeListVM);
+            ShowSpendingsCommand = new RelayCommand(
+                () => CurrentView = new SpendingsListVM(),
+                () => CurrentView is not SpendingsListVM);
+            ShowInvestmentsCommand = new RelayCommand(
+                () => CurrentView = new InvestmentsListVM(),
+                () => CurrentView is not InvestmentsListVM);
         }
 
         protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)

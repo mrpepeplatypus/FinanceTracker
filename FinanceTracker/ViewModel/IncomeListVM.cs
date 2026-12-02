@@ -1,15 +1,14 @@
-﻿using LiveCharts;
+﻿using FinanceTracker.Model;
+using LiveCharts;
+using LiveCharts.Configurations;
 using LiveCharts.Wpf;
-using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows.Input;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
-using LiveCharts.Configurations;
 
 namespace FinanceTracker.ViewModel
 {
@@ -17,11 +16,11 @@ namespace FinanceTracker.ViewModel
     {
         public ObservableCollection<IncomeListModel> Incomes { get; set; }
         public SeriesCollection PieChartIncome { get; set; }
-        // Defining commands
         public ICommand AddCommand { get; }
+        public ICommand AddValueCommand { get; }
+        public ICommand UndoCommand { get; }
         public ICommand RemoveCommand { get; }
 
-        // Pallet (Brush)
         private static Brush Hex(string hex)
         {
             var brush = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
@@ -31,19 +30,18 @@ namespace FinanceTracker.ViewModel
 
         private readonly List<Brush> _colorPalette = new()
         {
-            Hex("#2ECC71"), 
-            Hex("#3498DB"), 
-            Hex("#E74C3C"), 
-            Hex("#F1C40F"), 
-            Hex("#9B59B6"), 
-            Hex("#E67E22"), 
-            Hex("#1ABC9C"), 
-            Hex("#E84393"), 
-            Hex("#34495E"), 
-            Hex("#00CEC9")  
+            Hex("#2ECC71"),
+            Hex("#3498DB"),
+            Hex("#E74C3C"),
+            Hex("#F1C40F"),
+            Hex("#9B59B6"),
+            Hex("#E67E22"),
+            Hex("#1ABC9C"),
+            Hex("#E84393"),
+            Hex("#34495E"),
+            Hex("#00CEC9")
         };
 
-        // Taking Next Colors
         private Brush GetNextColor()
         {
             var usedColors = Incomes.Select(i => i.Color).Where(c => c != null).ToHashSet();
@@ -55,14 +53,13 @@ namespace FinanceTracker.ViewModel
         }
 
         public IncomeListVM()
-        {   
+        {
             Incomes = new ObservableCollection<IncomeListModel>
             {
-                new IncomeListModel { Name = "Job", Value = 1000 },
-                new IncomeListModel { Name = "Freelancing", Value = 250 }
+                new IncomeListModel { Name = "Job" },
+                new IncomeListModel { Name = "Freelancing" }
             };
 
-            // Pie Chart
             PieChartIncome = new SeriesCollection();
 
             foreach (var element in Incomes)
@@ -70,27 +67,63 @@ namespace FinanceTracker.ViewModel
                 AddIncomeToChart(element);
             }
 
-            // implementing commands
             AddCommand = new RelayCommand(ExecuteAdd);
+            AddValueCommand = new RelayCommand<IncomeListModel>(ExecuteAddValue, CanExecuteAddValue);
+            UndoCommand = new RelayCommand<IncomeListModel>(ExecuteUndo, CanExecuteUndo);
             RemoveCommand = new RelayCommand<IncomeListModel>(ExecuteRemove);
         }
 
-        // Adding a list
         private void ExecuteAdd()
         {
             var newIncome = new IncomeListModel
             {
                 Name = "New Income",
-                Value = 1000,
                 Color = GetNextColor()
             };
-            
-            // Pie Chart
+
             Incomes.Add(newIncome);
             AddIncomeToChart(newIncome);
         }
 
-        // PieChart method (to listen)
+        private static bool CanExecuteAddValue(IncomeListModel item)
+        {
+            return item != null && TryParsePositiveDecimal(item.AmountToAdd, out _);
+        }
+
+        private static void ExecuteAddValue(IncomeListModel item)
+        {
+            if (item != null && TryParsePositiveDecimal(item.AmountToAdd, out decimal amount))
+            {
+                item.AddValue(amount);
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        private static bool CanExecuteUndo(IncomeListModel item)
+        {
+            return item != null && item.CanUndo;
+        }
+
+        private static void ExecuteUndo(IncomeListModel item)
+        {
+            if (item != null && item.Undo())
+            {
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        private static bool TryParsePositiveDecimal(string? input, out decimal result)
+        {
+            if (string.IsNullOrWhiteSpace(input))
+            {
+                result = 0m;
+                return false;
+            }
+
+            string normalized = input.Trim().Replace(',', '.');
+            return decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out result) && result > 0;
+        }
+
         private void AddIncomeToChart(IncomeListModel item)
         {
             if (item.Color == null)
@@ -104,16 +137,16 @@ namespace FinanceTracker.ViewModel
                 Configuration = Mappers.Pie<IncomeListModel>().Value(model => (double)model.Value),
                 DataLabels = true,
                 Tag = item,
-                Fill = item.Color // For Brush Color
+                Fill = item.Color
             };
 
-            BindingOperations.SetBinding(series, PieSeries.TitleProperty, new Binding("Name")  { Source = item });
-            BindingOperations.SetBinding(series, PieSeries.FillProperty, new Binding("Color")  { Source = item });
+            BindingOperations.SetBinding(series, PieSeries.TitleProperty, new Binding("Name") { Source = item });
+            BindingOperations.SetBinding(series, PieSeries.FillProperty, new Binding("Color") { Source = item });
 
             PieChartIncome.Add(series);
         }
 
-        private void RemoveIncomeToChart(IncomeListModel item)
+        private void RemoveIncomeFromChart(IncomeListModel item)
         {
             var seriesToRemove = PieChartIncome
                 .OfType<PieSeries>()
@@ -126,15 +159,13 @@ namespace FinanceTracker.ViewModel
             }
         }
 
-        // Removing a list
         private void ExecuteRemove(IncomeListModel itemToRemove)
         {
             if (itemToRemove != null && Incomes.Contains(itemToRemove))
             {
                 Incomes.Remove(itemToRemove);
-                RemoveIncomeToChart(itemToRemove);
+                RemoveIncomeFromChart(itemToRemove);
             }
         }
-
     }
 }
