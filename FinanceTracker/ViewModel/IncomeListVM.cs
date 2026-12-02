@@ -13,7 +13,7 @@ using LiveCharts.Configurations;
 
 namespace FinanceTracker.ViewModel
 {
-    class IncomeListVM
+    public class IncomeListVM
     {
         public ObservableCollection<IncomeListModel> Incomes { get; set; }
         public SeriesCollection PieChartIncome { get; set; }

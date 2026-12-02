@@ -7,8 +7,22 @@
         xmlns:TitleBarView="clr-namespace:FinanceTracker.View.TitleBar"
         xmlns:MenuBar="clr-namespace:FinanceTracker.View.TitleBar.MenuBar"
         xmlns:IncomeView="clr-namespace:FinanceTracker.View.IncomeView"
+        xmlns:SpendingsView="clr-namespace:FinanceTracker.View.SpendingsView"
+        xmlns:InvestmentsView="clr-namespace:FinanceTracker.View.InvestmentsView"
+        xmlns:vm="clr-namespace:FinanceTracker.ViewModel"
         mc:Ignorable="d" WindowStyle="None"
-        Title="MainWindow" Height="450" Width="800"> 
+        Title="MainWindow" Height="450" Width="800">
+    <Window.Resources>
+        <DataTemplate DataType="{x:Type vm:IncomeListVM}">
+            <IncomeView:IncomeViewUC/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SpendingsListVM}">
+            <SpendingsView:SpendingsViewUC/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:InvestmentsListVM}">
+            <InvestmentsView:InvestmentsViewUC/>
+        </DataTemplate>
+    </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="35"/>
@@ -24,9 +38,8 @@
         <Grid Grid.Row="1">
             </Grid>
                 <Grid Grid.Row="2" Background="#1A1A1A"></Grid>
-        <MenuBar:MenuBar Grid.Row="1" IncomeChangeRequest="MenuBar_IncomeChangeRequest" 
-                         SpendingsChangeRequest="MenuBar_SpendingsChangeRequest" />
+        <MenuBar:MenuBar Grid.Row="1" />
 
-        <ContentControl x:Name="MainContentArea" Grid.Row="2"/>
+        <ContentControl x:Name="MainContentArea" Grid.Row="2" Content="{Binding CurrentView}"/>
     </Grid>
 </Window>

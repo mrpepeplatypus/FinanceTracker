@@ -23,8 +23,6 @@ namespace FinanceTracker.View.IncomeView
         public IncomeViewUC()
         {
             InitializeComponent();
-
-            this.DataContext = new IncomeListVM();
         }
 
         

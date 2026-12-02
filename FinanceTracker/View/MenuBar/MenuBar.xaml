@@ -45,8 +45,8 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <Button x:Name="btnIncome" Grid.Column="0" Content="INCOMES"  Click="btnIncome_Click"></Button>
-        <Button x:Name="btnSpendings" Grid.Column="1" Content="SPENDINGS" Click="btnSpendings_Click"></Button>
-        <Button x:Name="btnInvestments" Grid.Column="2" Content="INVESTMENTS"  ></Button>
+        <Button x:Name="btnIncome" Grid.Column="0" Content="INCOMES" Command="{Binding ShowIncomesCommand}"/>
+        <Button x:Name="btnSpendings" Grid.Column="1" Content="SPENDINGS" Command="{Binding ShowSpendingsCommand}"/>
+        <Button x:Name="btnInvestments" Grid.Column="2" Content="INVESTMENTS" Command="{Binding ShowInvestmentsCommand}"/>
     </Grid>
 </UserControl>

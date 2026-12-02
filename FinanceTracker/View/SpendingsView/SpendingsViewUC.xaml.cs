@@ -8,7 +8,6 @@ namespace FinanceTracker.View.SpendingsView
         public SpendingsViewUC()
         {
             InitializeComponent();
-            DataContext = new SpendingsListVM();
         }
     }
 }
