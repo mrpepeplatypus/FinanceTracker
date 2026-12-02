@@ -4,6 +4,7 @@ using LiveCharts.Configurations;
 using LiveCharts.Wpf;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using System.Windows.Data;
 using System.Windows.Input;
@@ -16,6 +17,8 @@ namespace FinanceTracker.ViewModel
         public ObservableCollection<SpendingsListModel> Spendings { get; set; }
         public SeriesCollection PieChartSpendings { get; set; }
         public ICommand AddCommand { get; }
+        public ICommand AddValueCommand { get; }
+        public ICommand UndoCommand { get; }
         public ICommand RemoveCommand { get; }
 
         private static Brush Hex(string hex)
@@ -53,8 +56,8 @@ namespace FinanceTracker.ViewModel
         {
             Spendings = new ObservableCollection<SpendingsListModel>
             {
-                new SpendingsListModel { Name = "Rent", Value = 1000 },
-                new SpendingsListModel { Name = "Groceries", Value = 250 }
+                new SpendingsListModel { Name = "Rent" },
+                new SpendingsListModel { Name = "Groceries" }
             };
 
             PieChartSpendings = new SeriesCollection();
@@ -65,6 +68,8 @@ namespace FinanceTracker.ViewModel
             }
 
             AddCommand = new RelayCommand(ExecuteAdd);
+            AddValueCommand = new RelayCommand<SpendingsListModel>(ExecuteAddValue, CanExecuteAddValue);
+            UndoCommand = new RelayCommand<SpendingsListModel>(ExecuteUndo, CanExecuteUndo);
             RemoveCommand = new RelayCommand<SpendingsListModel>(ExecuteRemove);
         }
 
@@ -73,12 +78,50 @@ namespace FinanceTracker.ViewModel
             var newSpending = new SpendingsListModel
             {
                 Name = "New Spending",
-                Value = 100,
                 Color = GetNextColor()
             };
 
             Spendings.Add(newSpending);
             AddSpendingToChart(newSpending);
+        }
+
+        private static bool CanExecuteAddValue(SpendingsListModel item)
+        {
+            return item != null && TryParsePositiveDecimal(item.AmountToAdd, out _);
+        }
+
+        private static void ExecuteAddValue(SpendingsListModel item)
+        {
+            if (item != null && TryParsePositiveDecimal(item.AmountToAdd, out decimal amount))
+            {
+                item.AddValue(amount);
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        private static bool CanExecuteUndo(SpendingsListModel item)
+        {
+            return item != null && item.CanUndo;
+        }
+
+        private static void ExecuteUndo(SpendingsListModel item)
+        {
+            if (item != null && item.Undo())
+            {
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        private static bool TryParsePositiveDecimal(string? input, out decimal result)
+        {
+            if (string.IsNullOrWhiteSpace(input))
+            {
+                result = 0m;
+                return false;
+            }
+
+            string normalized = input.Trim().Replace(',', '.');
+            return decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out result) && result > 0;
         }
 
         private void AddSpendingToChart(SpendingsListModel item)

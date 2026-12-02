@@ -7,6 +7,30 @@
              xmlns:local="clr-namespace:FinanceTracker.View.SpendingsView"
              mc:Ignorable="d" 
              d:DesignHeight="378" d:DesignWidth="800">
+    <UserControl.Resources>
+        <Style x:Key="RowActionButtonStyle" TargetType="Button">
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}"
+                                CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" 
                   HorizontalScrollBarVisibility="Disabled">
         <Grid Background="#1A1A1A">
@@ -99,17 +123,19 @@ YOUR SPENDINGS <LineBreak/> THIS MONTH
                         <DataTemplate>
                             <Border Background="#242424"
                                     CornerRadius="10"
-                                    Padding="20, 15"
+                                    Padding="16, 15"
                                     Margin="10, 6"
                                     BorderBrush="#333333"
                                     Width="Auto">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="3*"/>
-                                        <ColumnDefinition Width="2.5*"/>
-                                        <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="2*"/>
-                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="1.1*"/>
+                                        <ColumnDefinition Width="1.1*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="1.6*"/>
+                                        <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
 
                                     <TextBox Grid.Column="0" 
@@ -118,42 +144,71 @@ YOUR SPENDINGS <LineBreak/> THIS MONTH
                                              VerticalAlignment="Center" 
                                              FontSize="16" 
                                              FontWeight="SemiBold" 
-                                             Foreground="#E0E0E0" />
+                                             Foreground="#E0E0E0"
+                                             Margin="0,0,10,0"/>
 
-                                    <TextBox Grid.Column="1" 
-                                             Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" 
-                                             Background="#242424"
-                                             VerticalAlignment="Center" 
-                                             FontSize="16" 
-                                             FontWeight="Bold" 
-                                             Foreground="#4CAF50"/>
+                                    <Border Grid.Column="1"
+                                            Background="#1A1A1A"
+                                            BorderBrush="#333333"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="8,5"
+                                            Margin="0,0,10,0"
+                                            VerticalAlignment="Center"
+                                            ToolTip="Total spending">
+                                        <TextBlock Text="{Binding Value}"
+                                                   VerticalAlignment="Center"
+                                                   FontSize="16"
+                                                   FontWeight="Bold"
+                                                   Foreground="#4CAF50"/>
+                                    </Border>
 
-                                    <Button Grid.Column="2" 
+                                    <TextBox Grid.Column="2"
+                                             Text="{Binding AmountToAdd, UpdateSourceTrigger=PropertyChanged}"
+                                             Background="#1A1A1A"
+                                             BorderBrush="#444444"
+                                             BorderThickness="1"
+                                             Padding="6,5"
+                                             VerticalAlignment="Center"
+                                             FontSize="15"
+                                             Foreground="#E0E0E0"
+                                             CaretBrush="#E0E0E0"
+                                             Margin="0,0,8,0"
+                                             ToolTip="Enter amount to add"/>
+
+                                    <Button Grid.Column="3" 
                                             Content="Add" 
-                                            Command="{Binding DataContext.AddCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" 
-                                            Cursor="Hand"
-                                            Margin="15,0,5,0" 
-                                            Padding="15,6" 
+                                            Style="{StaticResource RowActionButtonStyle}"
+                                            Command="{Binding DataContext.AddValueCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                            CommandParameter="{Binding}"
+                                            Margin="0,0,6,0"
                                             Background="#1F4726" 
-                                            Foreground="White" 
-                                            BorderThickness="0"/>
+                                            Foreground="White"/>
 
-                                    <TextBlock Grid.Column="3" 
-                                               Text="{Binding LastEdited, StringFormat='{}{0:dd MMM yyyy, HH:mm}'}"
+                                    <Button Grid.Column="4"
+                                            Content="Undo"
+                                            Style="{StaticResource RowActionButtonStyle}"
+                                            Command="{Binding DataContext.UndoCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                            CommandParameter="{Binding}"
+                                            Margin="0,0,10,0"
+                                            Background="#3A3A3A"
+                                            Foreground="#E0E0E0"
+                                            ToolTip="Undo last added amount"/>
+
+                                    <TextBlock Grid.Column="5" 
+                                               Text="{Binding LastEdited, StringFormat='{}{0:dd MMM yyyy, HH:mm}', TargetNullValue='Not edited'}"
                                                VerticalAlignment="Center" 
                                                FontSize="12" 
-                                               Foreground="#888888"/>
+                                               Foreground="#888888"
+                                               Margin="0,0,8,0"/>
 
-                                    <Button Grid.Column="4" 
+                                    <Button Grid.Column="6" 
                                             Content="Remove" 
+                                            Style="{StaticResource RowActionButtonStyle}"
                                             Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" 
                                             CommandParameter="{Binding}"
-                                            Cursor="Hand"
-                                            Margin="5,0,0,0" 
-                                            Padding="15,6" 
                                             Background="#4A1E1E" 
-                                            Foreground="#FF8888" 
-                                            BorderThickness="0"/>
+                                            Foreground="#FF8888"/>
                                 </Grid>
                             </Border>
                         </DataTemplate>
