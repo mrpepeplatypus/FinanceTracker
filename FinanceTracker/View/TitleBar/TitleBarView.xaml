@@ -8,6 +8,7 @@
              d:DesignHeight="35" d:DesignWidth="800">
     <UserControl.Resources>
         <Style TargetType="Button">
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
             <Setter Property="Background" Value="#131111"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="Width" Value="70"/>
