@@ -178,6 +178,7 @@ YOUR INCOMES <LineBreak/> THIS MONTH
 
                                     <Button Grid.Column="3" 
                                             Content="Add" 
+                                            Width="100"
                                             Style="{StaticResource RowActionButtonStyle}"
                                             Command="{Binding DataContext.AddValueCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                             CommandParameter="{Binding}"

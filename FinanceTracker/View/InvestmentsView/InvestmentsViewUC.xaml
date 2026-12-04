@@ -129,6 +129,7 @@ YOUR INVESTMENTS <LineBreak/> THIS MONTH
                                              Foreground="#4CAF50"/>
 
                                     <Button Grid.Column="2"
+                                            Width="100"
                                             Content="Add"
                                             Command="{Binding DataContext.AddCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                             Cursor="Hand"

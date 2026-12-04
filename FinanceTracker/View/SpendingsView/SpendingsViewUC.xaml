@@ -177,6 +177,7 @@ YOUR SPENDINGS <LineBreak/> THIS MONTH
                                              ToolTip="Enter amount to add"/>
 
                                     <Button Grid.Column="3" 
+                                            Width="100"
                                             Content="Add" 
                                             Style="{StaticResource RowActionButtonStyle}"
                                             Command="{Binding DataContext.AddValueCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
