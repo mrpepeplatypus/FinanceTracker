@@ -17,9 +17,8 @@ namespace FinanceTracker.Model
         private Brush? _color;
         private DateTime? _lastEdited;
 
-        public class IncomeListModel
+        public IncomeListModel()
         {
-
         }
 
         public IncomeListModel(string name, decimal value, DateTime? lastEdited, Brush? color)
