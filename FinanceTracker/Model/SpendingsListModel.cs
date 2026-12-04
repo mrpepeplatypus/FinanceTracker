@@ -17,6 +17,17 @@ namespace FinanceTracker.Model
         private Brush? _color;
         private DateTime? _lastEdited;
 
+        public SpendingsListModel()
+        {
+        }
+
+        public SpendingsListModel(string name, decimal value, DateTime? lastEdited, Brush? color)
+        {
+            Name = name;
+            Value = value;
+            LastEdited = lastEdited;
+            Color = color;
+        }
         public Brush? Color
         {
             get => _color;
