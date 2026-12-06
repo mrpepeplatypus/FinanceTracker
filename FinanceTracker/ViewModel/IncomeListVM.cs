@@ -2,25 +2,41 @@
 using LiveCharts;
 using LiveCharts.Configurations;
 using LiveCharts.Wpf;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.ComponentModel;
 
 namespace FinanceTracker.ViewModel
 {
-    public class IncomeListVM
+    public class IncomeListVM : INotifyPropertyChanged
     {
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        private DateTime _selectedMonth;
+
         public ObservableCollection<IncomeListModel> Incomes { get; set; }
         public SeriesCollection PieChartIncome { get; set; }
+        public ICommand PreviousMonthCommand { get; }
+        public ICommand NextMonthCommand { get; }
+        public ICommand PreviousYearCommand { get; }
+        public ICommand NextYearCommand { get; }
         public ICommand AddCommand { get; }
         public ICommand AddValueCommand { get; }
         public ICommand UndoCommand { get; }
         public ICommand RemoveCommand { get; }
+
+        public string SelectedMonthDisplay =>
+            _selectedMonth.ToString("MMMM", CultureInfo.InvariantCulture).ToUpperInvariant();
+
+        public string SelectedYearDisplay =>
+            _selectedMonth.Year.ToString(CultureInfo.InvariantCulture);
 
         private static Brush Hex(string hex)
         {
@@ -63,7 +79,7 @@ namespace FinanceTracker.ViewModel
 
         private void Save()
         {
-            FinanceDataStore.SaveIncomes(Incomes);
+            FinanceDataStore.SaveIncomes(_selectedMonth.Year, _selectedMonth.Month, Incomes);
         }
 
         private void TrackItem(IncomeListModel item)
@@ -81,9 +97,64 @@ namespace FinanceTracker.ViewModel
 
         public IncomeListVM()
         {
-            Incomes = new ObservableCollection<IncomeListModel>(FinanceDataStore.LoadIncomes());
+            var today = DateTime.Today;
+            _selectedMonth = new DateTime(today.Year, today.Month, 1);
 
+            Incomes = new ObservableCollection<IncomeListModel>();
             PieChartIncome = new SeriesCollection();
+
+            LoadSelectedMonth();
+
+            PreviousMonthCommand = new RelayCommand(() => ChangeMonth(-1));
+            NextMonthCommand = new RelayCommand(() => ChangeMonth(1));
+            PreviousYearCommand = new RelayCommand(() => ChangeYear(-1));
+            NextYearCommand = new RelayCommand(() => ChangeYear(1));
+            AddCommand = new RelayCommand(ExecuteAdd);
+            AddValueCommand = new RelayCommand<IncomeListModel>(ExecuteAddValue, CanExecuteAddValue);
+            UndoCommand = new RelayCommand<IncomeListModel>(ExecuteUndo, CanExecuteUndo);
+            RemoveCommand = new RelayCommand<IncomeListModel>(ExecuteRemove);
+        }
+
+        private void ChangeMonth(int monthOffset)
+        {
+            _selectedMonth = _selectedMonth.AddMonths(monthOffset);
+            OnPropertyChanged(nameof(SelectedMonthDisplay));
+            OnPropertyChanged(nameof(SelectedYearDisplay));
+            LoadSelectedMonth();
+        }
+
+        private void ChangeYear(int yearOffset)
+        {
+            int targetYear = _selectedMonth.Year + yearOffset;
+            if (targetYear < 1 || targetYear > 9999)
+            {
+                return;
+            }
+
+            _selectedMonth = _selectedMonth.AddYears(yearOffset);
+            OnPropertyChanged(nameof(SelectedYearDisplay));
+            LoadSelectedMonth();
+        }
+
+        private void LoadSelectedMonth()
+        {
+            foreach (var item in Incomes)
+            {
+                item.PropertyChanged -= OnItemPropertyChanged;
+            }
+
+            foreach (var series in PieChartIncome.OfType<PieSeries>())
+            {
+                BindingOperations.ClearAllBindings(series);
+            }
+
+            PieChartIncome.Clear();
+            Incomes.Clear();
+
+            foreach (var element in FinanceDataStore.LoadIncomes(_selectedMonth.Year, _selectedMonth.Month))
+            {
+                Incomes.Add(element);
+            }
 
             foreach (var element in Incomes)
             {
@@ -91,10 +162,7 @@ namespace FinanceTracker.ViewModel
                 TrackItem(element);
             }
 
-            AddCommand = new RelayCommand(ExecuteAdd);
-            AddValueCommand = new RelayCommand<IncomeListModel>(ExecuteAddValue, CanExecuteAddValue);
-            UndoCommand = new RelayCommand<IncomeListModel>(ExecuteUndo, CanExecuteUndo);
-            RemoveCommand = new RelayCommand<IncomeListModel>(ExecuteRemove);
+            CommandManager.InvalidateRequerySuggested();
         }
 
         private void ExecuteAdd()
@@ -196,6 +264,11 @@ namespace FinanceTracker.ViewModel
                 RemoveIncomeFromChart(itemToRemove);
                 Save();
             }
+        }
+
+        protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
     }
 }

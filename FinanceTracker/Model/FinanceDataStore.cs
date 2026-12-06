@@ -27,39 +27,78 @@ namespace FinanceTracker.Model
 
         public static List<IncomeListModel> LoadIncomes()
         {
+            var today = DateTime.Today;
+            return LoadIncomes(today.Year, today.Month);
+        }
+
+        public static List<IncomeListModel> LoadIncomes(int year, int month)
+        {
             var data = LoadOrCreateData();
-            return data.Incomes
-                .Select(dto => new IncomeListModel(dto.Name,
-                dto.Value, dto.LastEdited, FromHex(dto.ColorHex))).ToList();
+            string key = GetMonthKey(year, month);
+
+            if (!data.IncomesByMonth.TryGetValue(key, out var items))
+            {
+                return new List<IncomeListModel>();
+            }
+
+            return items
+                .Select(dto => new IncomeListModel(dto.Name, dto.Value, dto.LastEdited, FromHex(dto.ColorHex)))
+                .ToList();
         }
 
         public static List<SpendingsListModel> LoadSpendings()
         {
+            var today = DateTime.Today;
+            return LoadSpendings(today.Year, today.Month);
+        }
+
+        public static List<SpendingsListModel> LoadSpendings(int year, int month)
+        {
             var data = LoadOrCreateData();
-            return data.Spendings
+            string key = GetMonthKey(year, month);
+
+            if (!data.SpendingsByMonth.TryGetValue(key, out var items))
+            {
+                return new List<SpendingsListModel>();
+            }
+
+            return items
                 .Select(dto => new SpendingsListModel(dto.Name, dto.Value, dto.LastEdited, FromHex(dto.ColorHex)))
                 .ToList();
         }
 
         public static void SaveIncomes(IEnumerable<IncomeListModel> incomes)
         {
+            var today = DateTime.Today;
+            SaveIncomes(today.Year, today.Month, incomes);
+        }
+
+        public static void SaveIncomes(int year, int month, IEnumerable<IncomeListModel> incomes)
+        {
             var data = LoadOrCreateData();
-            data.Incomes = incomes
-            .Select(item => new FinanceItemDto
-             {
-                Name = item.Name,
-                Value = item.Value,
-                LastEdited = item.LastEdited,
-                ColorHex = ToHex(item.Color),
-             })
+            data.IncomesByMonth[GetMonthKey(year, month)] = incomes
+                .Select(item => new FinanceItemDto
+                {
+                    Name = item.Name,
+                    Value = item.Value,
+                    LastEdited = item.LastEdited,
+                    ColorHex = ToHex(item.Color)
+                })
                 .ToList();
+
             WriteData(data);
         }
 
         public static void SaveSpendings(IEnumerable<SpendingsListModel> spendings)
         {
+            var today = DateTime.Today;
+            SaveSpendings(today.Year, today.Month, spendings);
+        }
+
+        public static void SaveSpendings(int year, int month, IEnumerable<SpendingsListModel> spendings)
+        {
             var data = LoadOrCreateData();
-            data.Spendings = spendings
+            data.SpendingsByMonth[GetMonthKey(year, month)] = spendings
                 .Select(item => new FinanceItemDto
                 {
                     Name = item.Name,
@@ -89,7 +128,26 @@ namespace FinanceTracker.Model
                     if (loaded != null)
                     {
                         loaded.Incomes ??= new();
+                        loaded.IncomesByMonth ??= new();
                         loaded.Spendings ??= new();
+                        loaded.SpendingsByMonth ??= new();
+
+                        // Migrate legacy flat entries into the current month.
+                        var today = DateTime.Today;
+                        string currentMonthKey = GetMonthKey(today.Year, today.Month);
+
+                        if (loaded.IncomesByMonth.Count == 0 && loaded.Incomes.Count > 0)
+                        {
+                            loaded.IncomesByMonth[currentMonthKey] = loaded.Incomes;
+                            loaded.Incomes = new();
+                        }
+
+                        if (loaded.SpendingsByMonth.Count == 0 && loaded.Spendings.Count > 0)
+                        {
+                            loaded.SpendingsByMonth[currentMonthKey] = loaded.Spendings;
+                            loaded.Spendings = new();
+                        }
+
                         _cache = loaded;
                         return _cache;
                     }
@@ -119,20 +177,30 @@ namespace FinanceTracker.Model
 
         private static FinanceDataDto CreateDefaultData()
         {
+            var today = DateTime.Today;
+
             return new FinanceDataDto
             {
-                Incomes = new List<FinanceItemDto>
+                IncomesByMonth = new Dictionary<string, List<FinanceItemDto>>
                     {
-                        new() { Name = "Job" },
-                        new() { Name = "Freelancing" }
+                        [GetMonthKey(today.Year, today.Month)] = new List<FinanceItemDto>
+                        {
+                            new() { Name = "Job" },
+                            new() { Name = "Freelancing" }
+                        }
                     },
-                Spendings = new List<FinanceItemDto>
+                SpendingsByMonth = new Dictionary<string, List<FinanceItemDto>>
                     {
-                        new() { Name = "Rent" },
-                        new() { Name = "Groceries" }
+                        [GetMonthKey(today.Year, today.Month)] = new List<FinanceItemDto>
+                        {
+                            new() { Name = "Rent" },
+                            new() { Name = "Groceries" }
+                        }
                     }
             };
         }
+
+        private static string GetMonthKey(int year, int month) => $"{year:D4}-{month:D2}";
 
         private static string? ToHex(Brush? brush)
         {

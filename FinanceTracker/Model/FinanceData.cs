@@ -17,6 +17,8 @@ namespace FinanceTracker.Model
         public class FinanceDataDto
         {
             public List<FinanceItemDto> Incomes { get; set; } = new();
+            public Dictionary<string, List<FinanceItemDto>> IncomesByMonth { get; set; } = new();
             public List<FinanceItemDto> Spendings { get; set; } = new();
+            public Dictionary<string, List<FinanceItemDto>> SpendingsByMonth { get; set; } = new();
         }
 }

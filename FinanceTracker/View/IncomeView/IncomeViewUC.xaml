@@ -31,18 +31,103 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="MonthNavButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#E0E0E0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="FontFamily" Value="{StaticResource JetBrainsMonoSemiBold}"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}"
+                                CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#193820"/>
+                                <Setter Property="Foreground" Value="#4CAF50"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Background" Value="#1F4726"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" 
                   HorizontalScrollBarVisibility="Disabled">
         <Grid Background="#1A1A1A">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="378"/>
                 <RowDefinition Height="86"/>
                 <RowDefinition Height="40"/>
                 <RowDefinition Height="320"/>
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0">
+            <Grid Grid.Row="0" Margin="0,6,0,2">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center">
+                        <Button Content="&lt;&lt;"
+                                Style="{StaticResource MonthNavButtonStyle}"
+                                Command="{Binding PreviousMonthCommand}"
+                                ToolTip="Previous month"/>
+
+                        <TextBlock Text="{Binding SelectedMonthDisplay}"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="16"
+                                   Foreground="White"
+                                   VerticalAlignment="Center"
+                                   TextAlignment="Center"
+                                   MinWidth="120"
+                                   Margin="8,0"/>
+
+                        <Button Content="&gt;&gt;"
+                                Style="{StaticResource MonthNavButtonStyle}"
+                                Command="{Binding NextMonthCommand}"
+                                ToolTip="Next month"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center">
+                        <Button Content="&lt;&lt;"
+                                Style="{StaticResource MonthNavButtonStyle}"
+                                FontSize="15"
+                                Padding="6,2"
+                                Command="{Binding PreviousYearCommand}"
+                                ToolTip="Previous year"/>
+
+                        <TextBlock Text="{Binding SelectedYearDisplay}"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="15"
+                                   Foreground="#CCCCCC"
+                                   VerticalAlignment="Center"
+                                   TextAlignment="Center"
+                                   Margin="10,0"/>
+
+                        <Button Content="&gt;&gt;"
+                                Style="{StaticResource MonthNavButtonStyle}"
+                                FontSize="15"
+                                Padding="6,2"
+                                Command="{Binding NextYearCommand}"
+                                ToolTip="Next year"/>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.66*"/>
                     <ColumnDefinition Width="*"/>
@@ -78,7 +163,7 @@
                 </Grid>
             </Grid>
 
-            <Grid Grid.Row="1">
+            <Grid Grid.Row="2">
                 <TextBlock HorizontalAlignment="Center" 
                            VerticalAlignment="Top" 
                            TextAlignment="Center" 
@@ -89,7 +174,7 @@ YOUR INCOMES <LineBreak/> THIS MONTH
                 </TextBlock>
             </Grid>
 
-            <Grid Grid.Row="2">
+            <Grid Grid.Row="3">
                 <Button Content="+"
                         Command="{Binding AddCommand}"
                         HorizontalAlignment="Left"
@@ -99,7 +184,7 @@ YOUR INCOMES <LineBreak/> THIS MONTH
                 </Button>
             </Grid>
 
-            <Grid Grid.Row="3" Width="Auto" Background="#1A1A1A">
+            <Grid Grid.Row="4" Width="Auto" Background="#1A1A1A">
                 <ListBox ItemsSource="{Binding Incomes}" 
                          Background="Transparent"
                          BorderThickness="0" 

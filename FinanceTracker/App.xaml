@@ -5,7 +5,6 @@
              StartupUri="MainWindow.xaml">
     <Application.Resources>
         <FontFamily x:Key="JetBrainsMono">/FinanceTracker;component/Fonts/#JetBrains Mono</FontFamily>
-        <!-- Isolated because Google Fonts' SemiBold TTF omits the STAT weight entry and DirectWrite reads it as weight 1. -->
         <FontFamily x:Key="JetBrainsMonoSemiBold">/FinanceTracker;component/Fonts/SemiBold/#JetBrains Mono</FontFamily>
     </Application.Resources>
 </Application>
