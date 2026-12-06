@@ -6,7 +6,8 @@
              xmlns:lvc="clr-namespace:LiveCharts.Wpf;assembly=LiveCharts.Wpf"
              xmlns:local="clr-namespace:FinanceTracker.View.SpendingsView"
              mc:Ignorable="d" 
-             d:DesignHeight="378" d:DesignWidth="800">
+             d:DesignHeight="378" d:DesignWidth="800"
+             FontFamily="{StaticResource JetBrainsMono}">
     <UserControl.Resources>
         <Style x:Key="RowActionButtonStyle" TargetType="Button">
             <Setter Property="BorderThickness" Value="0"/>
@@ -142,8 +143,8 @@ YOUR SPENDINGS <LineBreak/> THIS MONTH
                                              Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
                                              Background="#242424"
                                              VerticalAlignment="Center" 
+                                             FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                              FontSize="16" 
-                                             FontWeight="SemiBold" 
                                              Foreground="#E0E0E0"
                                              Margin="0,0,10,0"/>
 

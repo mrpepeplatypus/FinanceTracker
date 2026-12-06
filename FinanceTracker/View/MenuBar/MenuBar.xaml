@@ -14,10 +14,9 @@
             <Setter Property="Foreground" Value="White"/>
 
             <Setter Property="BorderBrush" Value="White"/>
-            <Setter Property="BorderThickness" Value="2.5"/>
-            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="BorderThickness" Value="2"/>
             <Setter Property="FontSize" Value="15"/>
-            <Setter Property="FontFamily" Value="Corbel"/>
+            <Setter Property="FontFamily" Value="{StaticResource JetBrainsMonoSemiBold}"/>
             <Setter Property="Cursor" Value="Hand"/>
 
             <Setter Property="Template">

@@ -6,7 +6,8 @@
              xmlns:lvc="clr-namespace:LiveCharts.Wpf;assembly=LiveCharts.Wpf"
              xmlns:local="clr-namespace:FinanceTracker.View.InvestmentsView"
              mc:Ignorable="d"
-             d:DesignHeight="378" d:DesignWidth="800">
+             d:DesignHeight="378" d:DesignWidth="800"
+             FontFamily="{StaticResource JetBrainsMono}">
     <ScrollViewer VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled">
         <Grid Background="#1A1A1A">
@@ -116,8 +117,8 @@ YOUR INVESTMENTS <LineBreak/> THIS MONTH
                                              Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
                                              Background="#242424"
                                              VerticalAlignment="Center"
+                                             FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                              FontSize="16"
-                                             FontWeight="SemiBold"
                                              Foreground="#E0E0E0" />
 
                                     <TextBox Grid.Column="1"
