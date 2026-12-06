@@ -9,6 +9,7 @@ using System.Linq;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.ComponentModel;
 
 namespace FinanceTracker.ViewModel
 {
@@ -44,27 +45,50 @@ namespace FinanceTracker.ViewModel
 
         private Brush GetNextColor()
         {
-            var usedColors = Incomes.Select(i => i.Color).Where(c => c != null).ToHashSet();
-            var available = _colorPalette.FirstOrDefault(b => !usedColors.Contains(b));
+            var usedColors = Incomes
+                .Select(i => i.Color)
+                .OfType<SolidColorBrush>()
+                .Select(b => b.Color)
+                .ToHashSet();
+
+            var available = _colorPalette
+                .OfType<SolidColorBrush>()
+                .FirstOrDefault(b => !usedColors.Contains(b.Color));
+
             if (available != null)
                 return available;
 
             return _colorPalette[Incomes.Count % _colorPalette.Count];
         }
 
+        private void Save()
+        {
+            FinanceDataStore.SaveIncomes(Incomes);
+        }
+
+        private void TrackItem(IncomeListModel item)
+        {
+            item.PropertyChanged += OnItemPropertyChanged;
+        }
+
+        private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(IncomeListModel.Name))
+            {
+                Save();
+            }
+        }
+
         public IncomeListVM()
         {
-            Incomes = new ObservableCollection<IncomeListModel>
-            {
-                new IncomeListModel { Name = "Job" },
-                new IncomeListModel { Name = "Freelancing" }
-            };
+            Incomes = new ObservableCollection<IncomeListModel>(FinanceDataStore.LoadIncomes());
 
             PieChartIncome = new SeriesCollection();
 
             foreach (var element in Incomes)
             {
                 AddIncomeToChart(element);
+                TrackItem(element);
             }
 
             AddCommand = new RelayCommand(ExecuteAdd);
@@ -83,6 +107,8 @@ namespace FinanceTracker.ViewModel
 
             Incomes.Add(newIncome);
             AddIncomeToChart(newIncome);
+            TrackItem(newIncome);
+            Save();
         }
 
         private static bool CanExecuteAddValue(IncomeListModel item)
@@ -90,11 +116,12 @@ namespace FinanceTracker.ViewModel
             return item != null && TryParsePositiveDecimal(item.AmountToAdd, out _);
         }
 
-        private static void ExecuteAddValue(IncomeListModel item)
+        private void ExecuteAddValue(IncomeListModel item)
         {
             if (item != null && TryParsePositiveDecimal(item.AmountToAdd, out decimal amount))
             {
                 item.AddValue(amount);
+                Save();
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -104,10 +131,11 @@ namespace FinanceTracker.ViewModel
             return item != null && item.CanUndo;
         }
 
-        private static void ExecuteUndo(IncomeListModel item)
+        private void ExecuteUndo(IncomeListModel item)
         {
             if (item != null && item.Undo())
             {
+                Save();
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -163,8 +191,10 @@ namespace FinanceTracker.ViewModel
         {
             if (itemToRemove != null && Incomes.Contains(itemToRemove))
             {
+                itemToRemove.PropertyChanged -= OnItemPropertyChanged;
                 Incomes.Remove(itemToRemove);
                 RemoveIncomeFromChart(itemToRemove);
+                Save();
             }
         }
     }

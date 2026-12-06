@@ -4,6 +4,7 @@ using LiveCharts.Configurations;
 using LiveCharts.Wpf;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Data;
@@ -44,27 +45,50 @@ namespace FinanceTracker.ViewModel
 
         private Brush GetNextColor()
         {
-            var usedColors = Spendings.Select(s => s.Color).Where(c => c != null).ToHashSet();
-            var available = _colorPalette.FirstOrDefault(b => !usedColors.Contains(b));
+            var usedColors = Spendings
+                .Select(s => s.Color)
+                .OfType<SolidColorBrush>()
+                .Select(b => b.Color)
+                .ToHashSet();
+
+            var available = _colorPalette
+                .OfType<SolidColorBrush>()
+                .FirstOrDefault(b => !usedColors.Contains(b.Color));
+
             if (available != null)
                 return available;
 
             return _colorPalette[Spendings.Count % _colorPalette.Count];
         }
 
+        private void Save()
+        {
+            FinanceDataStore.SaveSpendings(Spendings);
+        }
+
+        private void TrackItem(SpendingsListModel item)
+        {
+            item.PropertyChanged += OnItemPropertyChanged;
+        }
+
+        private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(SpendingsListModel.Name))
+            {
+                Save();
+            }
+        }
+
         public SpendingsListVM()
         {
-            Spendings = new ObservableCollection<SpendingsListModel>
-            {
-                new SpendingsListModel { Name = "Rent" },
-                new SpendingsListModel { Name = "Groceries" }
-            };
+            Spendings = new ObservableCollection<SpendingsListModel>(FinanceDataStore.LoadSpendings());
 
             PieChartSpendings = new SeriesCollection();
 
             foreach (var element in Spendings)
             {
                 AddSpendingToChart(element);
+                TrackItem(element);
             }
 
             AddCommand = new RelayCommand(ExecuteAdd);
@@ -83,6 +107,8 @@ namespace FinanceTracker.ViewModel
 
             Spendings.Add(newSpending);
             AddSpendingToChart(newSpending);
+            TrackItem(newSpending);
+            Save();
         }
 
         private static bool CanExecuteAddValue(SpendingsListModel item)
@@ -90,11 +116,12 @@ namespace FinanceTracker.ViewModel
             return item != null && TryParsePositiveDecimal(item.AmountToAdd, out _);
         }
 
-        private static void ExecuteAddValue(SpendingsListModel item)
+        private void ExecuteAddValue(SpendingsListModel item)
         {
             if (item != null && TryParsePositiveDecimal(item.AmountToAdd, out decimal amount))
             {
                 item.AddValue(amount);
+                Save();
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -104,10 +131,11 @@ namespace FinanceTracker.ViewModel
             return item != null && item.CanUndo;
         }
 
-        private static void ExecuteUndo(SpendingsListModel item)
+        private void ExecuteUndo(SpendingsListModel item)
         {
             if (item != null && item.Undo())
             {
+                Save();
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -163,8 +191,10 @@ namespace FinanceTracker.ViewModel
         {
             if (itemToRemove != null && Spendings.Contains(itemToRemove))
             {
+                itemToRemove.PropertyChanged -= OnItemPropertyChanged;
                 Spendings.Remove(itemToRemove);
                 RemoveSpendingFromChart(itemToRemove);
+                Save();
             }
         }
     }

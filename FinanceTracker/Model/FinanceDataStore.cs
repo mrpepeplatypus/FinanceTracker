@@ -96,7 +96,7 @@ namespace FinanceTracker.Model
                 }
                 catch
                 {
-                    // default
+                    // default/
                 }
             }
 
