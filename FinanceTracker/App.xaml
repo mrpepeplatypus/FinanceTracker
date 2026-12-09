@@ -4,7 +4,12 @@
              xmlns:local="clr-namespace:FinanceTracker"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <FontFamily x:Key="JetBrainsMono">/FinanceTracker;component/Fonts/#JetBrains Mono</FontFamily>
-        <FontFamily x:Key="JetBrainsMonoSemiBold">/FinanceTracker;component/Fonts/SemiBold/#JetBrains Mono</FontFamily>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="View/Styles/ScrollBarStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <FontFamily x:Key="JetBrainsMono">/FinanceTracker;component/Fonts/#JetBrains Mono</FontFamily>
+            <FontFamily x:Key="JetBrainsMonoSemiBold">/FinanceTracker;component/Fonts/SemiBold/#JetBrains Mono</FontFamily>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

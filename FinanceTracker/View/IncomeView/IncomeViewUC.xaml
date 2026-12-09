@@ -63,7 +63,8 @@
             </Setter>
         </Style>
     </UserControl.Resources>
-    <ScrollViewer VerticalScrollBarVisibility="Auto" 
+    <ScrollViewer Style="{StaticResource AppScrollViewerStyle}"
+                  VerticalScrollBarVisibility="Auto" 
                   HorizontalScrollBarVisibility="Disabled">
         <Grid Background="#1A1A1A">
             <Grid.RowDefinitions>
@@ -71,7 +72,7 @@
                 <RowDefinition Height="378"/>
                 <RowDefinition Height="86"/>
                 <RowDefinition Height="40"/>
-                <RowDefinition Height="320"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <Grid Grid.Row="0" Margin="0,6,0,2">
@@ -168,7 +169,7 @@
                            VerticalAlignment="Top" 
                            TextAlignment="Center" 
                            FontSize="27" 
-                           Foreground="#1F4726" 
+                           Foreground="#51CD59" 
                            Margin="0, 12, 0, 0">
 YOUR INCOMES <LineBreak/> THIS MONTH
                 </TextBlock>
@@ -184,12 +185,10 @@ YOUR INCOMES <LineBreak/> THIS MONTH
                 </Button>
             </Grid>
 
-            <Grid Grid.Row="4" Width="Auto" Background="#1A1A1A">
-                <ListBox ItemsSource="{Binding Incomes}" 
-                         Background="Transparent"
-                         BorderThickness="0" 
-                         Width="Auto"
-                         HorizontalAlignment="Stretch">
+            <Grid Grid.Row="4" Width="Auto" Background="#1A1A1A" Margin="0,0,0,16">
+                <ListBox ItemsSource="{Binding Incomes}"
+                         Style="{StaticResource InlineListBoxStyle}"
+                         Width="Auto">
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
