@@ -3,163 +3,746 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:lvc="clr-namespace:LiveCharts.Wpf;assembly=LiveCharts.Wpf"
-             xmlns:local="clr-namespace:FinanceTracker.View.InvestmentsView"
+             xmlns:lvc2="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
+             xmlns:vm="clr-namespace:FinanceTracker.ViewModel"
              mc:Ignorable="d"
-             d:DesignHeight="378" d:DesignWidth="800"
-             FontFamily="{StaticResource JetBrainsMono}">
+             d:DesignHeight="720" d:DesignWidth="1040"
+             FontFamily="{StaticResource JetBrainsMono}"
+             Loaded="OnLoaded">
+    <UserControl.Resources>
+        <Style x:Key="KpiCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="14,12"/>
+            <Setter Property="Margin" Value="5,0"/>
+        </Style>
+
+        <Style x:Key="SegmentButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#1E1E1E"/>
+            <Setter Property="Foreground" Value="#B0B0B0"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2A2A2A"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ProfitLossTextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsProfit}" Value="False">
+                    <Setter Property="Foreground" Value="{StaticResource LossBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="DarkDataGridStyle" TargetType="DataGrid">
+            <Setter Property="Background" Value="#1E1E1E"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="RowBackground" Value="#222222"/>
+            <Setter Property="AlternatingRowBackground" Value="#262626"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#2E2E2E"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="CanUserResizeRows" Value="False"/>
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="SelectionUnit" Value="FullRow"/>
+            <Setter Property="RowHeaderWidth" Value="0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="MaxHeight" Value="420"/>
+            <Setter Property="EnableRowVirtualization" Value="True"/>
+            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+            <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+        </Style>
+
+        <Style x:Key="DarkColumnHeaderStyle" TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#181818"/>
+            <Setter Property="Foreground" Value="#9E9E9E"/>
+            <Setter Property="FontFamily" Value="{StaticResource JetBrainsMonoSemiBold}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        </Style>
+
+        <Style x:Key="DarkCellStyle" TargetType="DataGridCell">
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#1F3A26"/>
+                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
     <ScrollViewer Style="{StaticResource AppScrollViewerStyle}"
                   VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled">
-        <Grid Background="#1A1A1A">
+        <Grid Background="{StaticResource AppBgBrush}" Margin="16,14,16,24">
             <Grid.RowDefinitions>
-                <RowDefinition Height="378"/>
-                <RowDefinition Height="86"/>
-                <RowDefinition Height="40"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0">
+            <Grid Grid.Row="0" Margin="5,0,5,14">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.66*"/>
                     <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Grid Grid.Column="0">
-                    <lvc:PieChart Series="{Binding PieChartInvestments}"
-                                  Margin="20"/>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="INVESTMENTS PORTFOLIO"
+                               FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                               FontSize="20"
+                               Foreground="{StaticResource AccentBrightBrush}"/>
+                    <TextBlock Text="{Binding StatusMessage}"
+                               FontSize="11"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               Margin="0,2,0,0"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="{Binding RefreshButtonLabel}"
+                            Command="{Binding RefreshMarketDataCommand}"
+                            IsEnabled="{Binding CanTriggerRefresh}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Margin="0,0,8,0"/>
+                    <Button Content="FX Rates"
+                            Command="{Binding ManageFxRatesCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Margin="0,0,8,0"/>
+                    <Button Content="+ Add Transaction"
+                            Command="{Binding AddTransactionCommand}"
+                            Style="{StaticResource PrimaryButtonStyle}"/>
+                </StackPanel>
+            </Grid>
+
+            <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,14">
+                <Border Style="{StaticResource KpiCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="TOTAL PORTFOLIO VALUE"
+                                   FontSize="10"
+                                   Foreground="#8E8E8E"/>
+                        <TextBlock Text="{Binding TotalPortfolioValuePln, StringFormat='{}{0:N2} zł'}"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="19"
+                                   Foreground="#FFFFFF"
+                                   Margin="0,6,0,4"/>
+                        <TextBlock Text="{Binding HoldingsMarketValuePln, StringFormat='Holdings: {0:N2} zł'}"
+                                   FontSize="11"
+                                   Foreground="#9E9E9E"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource KpiCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="INVESTED CAPITAL (COST BASIS)"
+                                   FontSize="10"
+                                   Foreground="#8E8E8E"/>
+                        <TextBlock Text="{Binding CostBasisPln, StringFormat='{}{0:N2} zł'}"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="19"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   Margin="0,6,0,4"/>
+                        <TextBlock Text="{Binding NetDepositedCapitalPln, StringFormat='Net deposits: {0:N2} zł'}"
+                                   FontSize="11"
+                                   Foreground="#9E9E9E"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource KpiCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="TOTAL PROFIT / LOSS"
+                                   FontSize="10"
+                                   Foreground="#8E8E8E"/>
+                        <WrapPanel Margin="0,6,0,4">
+                            <TextBlock Text="{Binding TotalProfitLossPln, StringFormat='{}{0:+N2;-N2;0.00} zł'}"
+                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                       FontSize="17"
+                                       Style="{StaticResource ProfitLossTextStyle}"/>
+                            <TextBlock Text="{Binding TotalProfitLossPercent, StringFormat=' / {0:+0.00%;-0.00%;0.00%}'}"
+                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                       FontSize="13"
+                                       VerticalAlignment="Bottom"
+                                       Margin="2,0,0,1"
+                                       Style="{StaticResource ProfitLossTextStyle}"/>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <TextBlock Text="{Binding UnrealizedProfitLossPln, StringFormat='Unreal: {0:+N0;-N0;0} zł'}"
+                                       FontSize="10"
+                                       Margin="0,0,8,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="#81C784"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsUnrealizedProfit}" Value="False">
+                                                <Setter Property="Foreground" Value="#E57373"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding RealizedProfitLossPln, StringFormat='Real: {0:+N0;-N0;0} zł'}"
+                                       FontSize="10"
+                                       Margin="0,0,8,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="#81C784"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsRealizedProfit}" Value="False">
+                                                <Setter Property="Foreground" Value="#E57373"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding TotalDividendsAndInterestPln, StringFormat='Div/Int: {0:N0} zł'}"
+                                       FontSize="10"
+                                       Foreground="#9E9E9E"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource KpiCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="AVAILABLE INVESTMENT CASH"
+                                   FontSize="10"
+                                   Foreground="#8E8E8E"/>
+                        <TextBlock Text="{Binding AvailableCashPln, StringFormat='{}{0:N2} zł'}"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="19"
+                                   Margin="0,6,0,4">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{StaticResource WarningBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCashNegative}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource LossBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock FontSize="11">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="Uninvested brokerage cash"/>
+                                    <Setter Property="Foreground" Value="#9E9E9E"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCashNegative}" Value="True">
+                                            <Setter Property="Text" Value="Log a Deposit to reconcile cash"/>
+                                            <Setter Property="Foreground" Value="#E57373"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <Border Grid.Row="2"
+                    Background="{StaticResource CardBgBrush}"
+                    BorderBrush="{StaticResource CardBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="16,14"
+                    Margin="5,0,5,14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="220"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Text="CAPITAL ALLOCATION"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="13"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   VerticalAlignment="Center"/>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button Content="Asset Class"
+                                    Command="{Binding SetAllocationGroupingCommand}"
+                                    CommandParameter="{x:Static vm:AllocationGroupingMode.AssetClass}"
+                                    Margin="0,0,6,0">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsGroupedByAssetClass}" Value="True">
+                                                <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+
+                            <Button Content="Ticker"
+                                    Command="{Binding SetAllocationGroupingCommand}"
+                                    CommandParameter="{x:Static vm:AllocationGroupingMode.Ticker}"
+                                    Margin="0,0,6,0">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsGroupedByTicker}" Value="True">
+                                                <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+
+                            <Button Content="Currency"
+                                    Command="{Binding SetAllocationGroupingCommand}"
+                                    CommandParameter="{x:Static vm:AllocationGroupingMode.Currency}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsGroupedByCurrency}" Value="True">
+                                                <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Grid.Row="1" Visibility="{Binding HasAllocation, Converter={StaticResource BoolToVis}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.2*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <lvc2:PieChart Grid.Column="0"
+                                       Series="{Binding AllocationSeries}"
+                                       LegendPosition="Hidden"
+                                       Background="Transparent"/>
+
+                        <ScrollViewer Grid.Column="1"
+                                      VerticalScrollBarVisibility="Auto"
+                                      VerticalAlignment="Center"
+                                      Margin="12,0,0,0">
+                            <ItemsControl ItemsSource="{Binding AllocationLegend}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="64"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Border Grid.Column="0"
+                                                    Width="12"
+                                                    Height="12"
+                                                    CornerRadius="3"
+                                                    Background="{Binding ColorHex}"
+                                                    VerticalAlignment="Center"
+                                                    Margin="0,0,10,0"/>
+
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{Binding Label}"
+                                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                                       FontSize="12"
+                                                       VerticalAlignment="Center"/>
+
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding ValuePln, StringFormat='{}{0:N2} zł'}"
+                                                       Foreground="#CCCCCC"
+                                                       FontSize="12"
+                                                       Margin="10,0"
+                                                       VerticalAlignment="Center"/>
+
+                                            <TextBlock Grid.Column="3"
+                                                       Text="{Binding WeightPercent, StringFormat='{}{0:0.0%}'}"
+                                                       Foreground="{StaticResource AccentBrush}"
+                                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                       FontSize="12"
+                                                       TextAlignment="Right"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <TextBlock Grid.Row="1"
+                               Text="Add a Deposit or Buy transaction to visualize your capital allocation."
+                               Foreground="#808080"
+                               FontSize="13"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Visibility="{Binding HasAllocation, Converter={StaticResource InverseBoolToVis}}"/>
                 </Grid>
+            </Border>
 
-                <Grid Grid.Column="1">
-                    <ItemsControl ItemsSource="{Binding Investments}" VerticalAlignment="Center">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal" Margin="5, 20, 0, 5"
-                                            HorizontalAlignment="Left"
-                                            VerticalAlignment="Center">
-                                    <Rectangle Width="16"
-                                               Height="16"
-                                               Fill="{Binding Color}"
-                                               Margin="0,0,10,0"
-                                               RadiusX="2"
-                                               RadiusY="2" />
-
-                                    <TextBlock Text="{Binding Name}"
-                                               VerticalAlignment="Center"
-                                               FontSize="15"
-                                               Foreground="White"/>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </Grid>
-            </Grid>
-
-            <Grid Grid.Row="1">
-                <TextBlock HorizontalAlignment="Center"
-                           VerticalAlignment="Top"
-                           TextAlignment="Center"
-                           FontSize="27"
-                           Foreground="#1F4726"
-                           Margin="0, 12, 0, 0">
-YOUR INVESTMENTS <LineBreak/> THIS MONTH
-                </TextBlock>
-            </Grid>
-
-            <Grid Grid.Row="2">
-                <Button Content="+"
-                        Command="{Binding AddCommand}"
-                        HorizontalAlignment="Left"
-                        VerticalAlignment="Center"
-                        Margin="10, 0" Padding="20, 10"
-                        Background="#1F4726" Foreground="White" BorderThickness="0" Cursor="Hand">
-                </Button>
-            </Grid>
-
-            <Grid Grid.Row="3" Width="Auto" Background="#1A1A1A" Margin="0,0,0,16">
-                <ListBox ItemsSource="{Binding Investments}"
-                         Style="{StaticResource InlineListBoxStyle}"
-                         Width="Auto">
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                            <Setter Property="Margin" Value="0, 3"/>
-                            <Setter Property="Padding" Value="0"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ListBoxItem">
-                                        <ContentPresenter />
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
+            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="5,0,5,10">
+                <Button Content="Holdings (Positions)"
+                        Command="{Binding SelectHoldingsTabCommand}"
+                        Margin="0,0,8,0">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsHoldingsTabSelected}" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                </DataTrigger>
+                            </Style.Triggers>
                         </Style>
-                    </ListBox.ItemContainerStyle>
+                    </Button.Style>
+                </Button>
 
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <Border Background="#242424"
-                                    CornerRadius="10"
-                                    Padding="20, 15"
-                                    Margin="10, 6"
-                                    BorderBrush="#333333"
-                                    Width="Auto">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="3*"/>
-                                        <ColumnDefinition Width="2.5*"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="2*"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
+                <Button Content="Transaction History (Ledger)"
+                        Command="{Binding SelectLedgerTabCommand}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsLedgerTabSelected}" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </StackPanel>
 
-                                    <TextBox Grid.Column="0"
-                                             Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                                             Background="#242424"
-                                             VerticalAlignment="Center"
-                                             FontFamily="{StaticResource JetBrainsMonoSemiBold}"
-                                             FontSize="16"
-                                             Foreground="#E0E0E0" />
+            <Grid Grid.Row="4" Margin="5,0">
+                <Border Background="{StaticResource CardBgBrush}"
+                        BorderBrush="{StaticResource CardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="12"
+                        Visibility="{Binding IsHoldingsTabSelected, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <DataGrid ItemsSource="{Binding Holdings}"
+                                  SelectedItem="{Binding SelectedHolding}"
+                                  Style="{StaticResource DarkDataGridStyle}"
+                                  ColumnHeaderStyle="{StaticResource DarkColumnHeaderStyle}"
+                                  CellStyle="{StaticResource DarkCellStyle}"
+                                  Visibility="{Binding HasHoldings, Converter={StaticResource BoolToVis}}">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="ASSET" Width="1.2*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Ticker}"
+                                                           FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                           FontSize="13"
+                                                           Foreground="#FFFFFF"/>
+                                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                    <TextBlock Text="{Binding AssetClass}"
+                                                               FontSize="10"
+                                                               Foreground="#81C784"
+                                                               Margin="0,0,6,0"/>
+                                                    <TextBlock Text="{Binding Currency}"
+                                                               FontSize="10"
+                                                               Foreground="{StaticResource TextMutedBrush}"
+                                                               Margin="0,0,6,0"/>
+                                                    <TextBlock Text="{Binding PriceSource}"
+                                                               FontSize="10">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="#7F8C8D"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding PriceSource}" Value="Live">
+                                                                        <Setter Property="Foreground" Value="#4DB6AC"/>
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding PriceSource}" Value="Manual">
+                                                                        <Setter Property="Foreground" Value="#F5B041"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
 
-                                    <TextBox Grid.Column="1"
-                                             Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
-                                             Background="#242424"
-                                             VerticalAlignment="Center"
-                                             FontSize="16"
-                                             FontWeight="Bold"
-                                             Foreground="#4CAF50"/>
+                                <DataGridTextColumn Header="QUANTITY"
+                                                    Width="0.9*"
+                                                    Binding="{Binding Quantity, StringFormat='{}{0:0.######}'}"/>
 
-                                    <Button Grid.Column="2"
-                                            Width="100"
-                                            Content="Add"
-                                            Command="{Binding DataContext.AddCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                            Cursor="Hand"
-                                            Margin="15,0,5,0"
-                                            Padding="15,6"
-                                            Background="#1F4726"
-                                            Foreground="White"
-                                            BorderThickness="0"/>
+                                <DataGridTemplateColumn Header="AVG BUY / CURRENT" Width="1.3*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding AverageBuyPricePln, StringFormat='Avg: {0:N2} zł'}"
+                                                           FontSize="11"
+                                                           Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                <TextBlock Text="{Binding CurrentPricePln, StringFormat='Now: {0:N2} zł'}"
+                                                           FontSize="12"
+                                                           Foreground="#FFFFFF"
+                                                           Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
 
-                                    <TextBlock Grid.Column="3"
-                                               Text="{Binding LastEdited, StringFormat='{}{0:dd MMM yyyy, HH:mm}'}"
-                                               VerticalAlignment="Center"
-                                               FontSize="12"
-                                               Foreground="#888888"/>
+                                <DataGridTemplateColumn Header="MARKET VALUE / WEIGHT" Width="1.3*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding MarketValuePln, StringFormat='{}{0:N2} zł'}"
+                                                           FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                           FontSize="12"
+                                                           Foreground="#FFFFFF"/>
+                                                <TextBlock Text="{Binding PortfolioWeightPercent, StringFormat='{}{0:0.0%}'}"
+                                                           FontSize="11"
+                                                           Foreground="#9E9E9E"
+                                                           Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
 
-                                    <Button Grid.Column="4"
-                                            Content="Remove"
-                                            Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                            CommandParameter="{Binding}"
-                                            Cursor="Hand"
-                                            Margin="5,0,0,0"
-                                            Padding="15,6"
-                                            Background="#4A1E1E"
-                                            Foreground="#FF8888"
-                                            BorderThickness="0"/>
-                                </Grid>
-                            </Border>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+                                <DataGridTemplateColumn Header="POSITION P/L" Width="1.3*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding ProfitLossPln, StringFormat='{}{0:+N2;-N2;0.00} zł'}"
+                                                           FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                           FontSize="12"
+                                                           Style="{StaticResource ProfitLossTextStyle}"/>
+                                                <TextBlock Text="{Binding ProfitLossPercent, StringFormat='{}{0:+0.00%;-0.00%;0.00%}'}"
+                                                           FontSize="11"
+                                                           Margin="0,2,0,0"
+                                                           Style="{StaticResource ProfitLossTextStyle}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+
+                                <DataGridTemplateColumn Header="PRICE" Width="Auto">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="Set Price"
+                                                    Style="{StaticResource RowActionButtonStyle}"
+                                                    Background="{StaticResource AccentDarkBrush}"
+                                                    Foreground="#FFFFFF"
+                                                    Command="{Binding DataContext.UpdatePriceCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <TextBlock Text="No open holdings yet. Click '+ Add Transaction' to record a Buy or Deposit."
+                                   Foreground="#808080"
+                                   FontSize="13"
+                                   Margin="0,24"
+                                   HorizontalAlignment="Center"
+                                   Visibility="{Binding HasHoldings, Converter={StaticResource InverseBoolToVis}}"/>
+                    </Grid>
+                </Border>
+
+                <Border Background="{StaticResource CardBgBrush}"
+                        BorderBrush="{StaticResource CardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="12"
+                        Visibility="{Binding IsLedgerTabSelected, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="260"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <ComboBox Grid.Column="0"
+                                      Width="150"
+                                      ItemsSource="{Binding LedgerTypeFilters}"
+                                      SelectedItem="{Binding SelectedLedgerFilter}"
+                                      Style="{StaticResource DarkComboBoxStyle}"/>
+
+                            <Grid Grid.Column="2">
+                                <TextBox x:Name="LedgerSearchBox"
+                                         Text="{Binding LedgerSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource DarkTextBoxStyle}"
+                                         Background="{StaticResource AppBgBrush}"
+                                         ToolTip="Filter by ticker, currency, or note"/>
+                                <TextBlock Text="Search ticker, currency, notes..."
+                                           IsHitTestVisible="False"
+                                           VerticalAlignment="Center"
+                                           Margin="12,0,10,0"
+                                           FontSize="12"
+                                           Foreground="#6E6E6E">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=LedgerSearchBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </Grid>
+
+                        <DataGrid ItemsSource="{Binding LedgerTransactions}"
+                                  SelectedItem="{Binding SelectedTransaction}"
+                                  Style="{StaticResource DarkDataGridStyle}"
+                                  ColumnHeaderStyle="{StaticResource DarkColumnHeaderStyle}"
+                                  CellStyle="{StaticResource DarkCellStyle}"
+                                  Visibility="{Binding HasTransactions, Converter={StaticResource BoolToVis}}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="DATE"
+                                                    Width="96"
+                                                    Binding="{Binding Date, StringFormat='{}{0:yyyy-MM-dd}'}"/>
+                                <DataGridTextColumn Header="TYPE"
+                                                    Width="88"
+                                                    Binding="{Binding Type}"/>
+                                <DataGridTemplateColumn Header="ASSET" Width="1*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Ticker}"
+                                                           FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                           Foreground="#FFFFFF"/>
+                                                <TextBlock Text="{Binding AssetClass}"
+                                                           FontSize="10"
+                                                           Foreground="{StaticResource TextMutedBrush}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="QTY"
+                                                    Width="0.8*"
+                                                    Binding="{Binding Quantity, StringFormat='{}{0:0.######}'}"/>
+                                <DataGridTemplateColumn Header="PRICE / FX" Width="1.1*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <TextBlock Foreground="{StaticResource TextPrimaryBrush}">
+                                                    <Run Text="{Binding UnitPrice, StringFormat='{}{0:N2}'}"/>
+                                                    <Run Text=" "/>
+                                                    <Run Text="{Binding Currency}"/>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding ExchangeRateToPln, StringFormat='FX: {0:N4}'}"
+                                                           FontSize="10"
+                                                           Foreground="{StaticResource TextMutedBrush}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="FEE / TAX" Width="0.9*">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Fee, StringFormat='Fee: {0:N2}'}"
+                                                           FontSize="11"
+                                                           Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                <TextBlock Text="{Binding Tax, StringFormat='Tax: {0:N2}'}"
+                                                           FontSize="10"
+                                                           Foreground="{StaticResource TextMutedBrush}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="TOTAL (PLN)"
+                                                    Width="1*"
+                                                    Binding="{Binding TotalPln, StringFormat='{}{0:N2} zł'}"/>
+                                <DataGridTemplateColumn Header="ACTIONS" Width="Auto">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Content="Edit"
+                                                        Style="{StaticResource RowActionButtonStyle}"
+                                                        Background="#303030"
+                                                        Foreground="{StaticResource TextPrimaryBrush}"
+                                                        Margin="0,0,6,0"
+                                                        Command="{Binding DataContext.EditTransactionCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                        CommandParameter="{Binding}"/>
+                                                <Button Content="Delete"
+                                                        Style="{StaticResource RowActionButtonStyle}"
+                                                        Background="{StaticResource DangerBgBrush}"
+                                                        Foreground="{StaticResource DangerTextBrush}"
+                                                        Command="{Binding DataContext.DeleteTransactionCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                        CommandParameter="{Binding}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <TextBlock Text="No transactions match the current filter."
+                                   Foreground="#808080"
+                                   FontSize="13"
+                                   Margin="0,24"
+                                   HorizontalAlignment="Center"
+                                   Visibility="{Binding HasTransactions, Converter={StaticResource InverseBoolToVis}}"/>
+                    </StackPanel>
+                </Border>
             </Grid>
         </Grid>
     </ScrollViewer>

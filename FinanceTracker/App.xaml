@@ -1,15 +1,15 @@
 ﻿<Application x:Class="FinanceTracker.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:FinanceTracker"
-             StartupUri="MainWindow.xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Application.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="View/Styles/ScrollBarStyles.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
             <FontFamily x:Key="JetBrainsMono">/FinanceTracker;component/Fonts/#JetBrains Mono</FontFamily>
             <FontFamily x:Key="JetBrainsMonoSemiBold">/FinanceTracker;component/Fonts/SemiBold/#JetBrains Mono</FontFamily>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="View/Styles/Theme.xaml"/>
+                <ResourceDictionary Source="View/Styles/ScrollBarStyles.xaml"/>
+                <ResourceDictionary Source="View/Styles/DarkInputStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

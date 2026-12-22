@@ -3,43 +3,41 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:FinanceTracker"
         xmlns:TitleBarView="clr-namespace:FinanceTracker.View.TitleBar"
-        xmlns:MenuBar="clr-namespace:FinanceTracker.View.TitleBar.MenuBar"
-        xmlns:IncomeView="clr-namespace:FinanceTracker.View.IncomeView"
-        xmlns:SpendingsView="clr-namespace:FinanceTracker.View.SpendingsView"
+        xmlns:MenuBar="clr-namespace:FinanceTracker.View.MenuBar"
+        xmlns:CashFlowView="clr-namespace:FinanceTracker.View.CashFlow"
         xmlns:InvestmentsView="clr-namespace:FinanceTracker.View.InvestmentsView"
         xmlns:vm="clr-namespace:FinanceTracker.ViewModel"
         mc:Ignorable="d"
         Title="MainWindow" Height="450" Width="800"
-        Background="#1A1A1A">
+        Background="{StaticResource AppBgBrush}">
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="29"
+        <WindowChrome CaptionHeight="35"
                       ResizeBorderThickness="6"
                       GlassFrameThickness="0"
                       CornerRadius="0"
-                      UseAeroCaptionButtons="False" />
+                      UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
     <Window.Resources>
         <DataTemplate DataType="{x:Type vm:IncomeListVM}">
-            <IncomeView:IncomeViewUC/>
+            <CashFlowView:CashFlowViewUC/>
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:SpendingsListVM}">
-            <SpendingsView:SpendingsViewUC/>
+            <CashFlowView:CashFlowViewUC/>
         </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:InvestmentsListVM}">
+        <DataTemplate DataType="{x:Type vm:InvestmentsViewModel}">
             <InvestmentsView:InvestmentsViewUC/>
         </DataTemplate>
     </Window.Resources>
-    <Border Background="#131111">
+    <Border Background="{StaticResource ChromeBgBrush}">
         <Border.Style>
             <Style TargetType="Border">
-                <Setter Property="Padding" Value="0" />
+                <Setter Property="Padding" Value="0"/>
                 <Style.Triggers>
                     <!-- Compensate for Windows' off-screen resize frame when maximized -->
                     <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}"
                                  Value="Maximized">
-                        <Setter Property="Padding" Value="8" />
+                        <Setter Property="Padding" Value="8"/>
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
@@ -51,16 +49,12 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0" VerticalAlignment="Top">
-                <TitleBarView:TitleBarView/>
-            </Grid>
-
-            <Grid Grid.Row="1">
-            </Grid>
-            <Grid Grid.Row="2" Background="#1A1A1A"></Grid>
-            <MenuBar:MenuBar Grid.Row="1" />
-
-            <ContentControl x:Name="MainContentArea" Grid.Row="2" Content="{Binding CurrentView}"/>
+            <TitleBarView:TitleBarView Grid.Row="0"/>
+            <MenuBar:MenuBar Grid.Row="1"/>
+            <ContentControl x:Name="MainContentArea"
+                            Grid.Row="2"
+                            Background="{StaticResource AppBgBrush}"
+                            Content="{Binding CurrentView}"/>
         </Grid>
     </Border>
 </Window>

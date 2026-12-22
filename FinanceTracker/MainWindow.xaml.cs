@@ -1,14 +1,13 @@
-﻿using FinanceTracker.ViewModel;
-using System.Windows;
+﻿using System.Windows;
+using FinanceTracker.ViewModel;
 
-namespace FinanceTracker
+namespace FinanceTracker;
+
+public partial class MainWindow : Window
 {
-    public partial class MainWindow : Window
+    public MainWindow(MainWindowVM viewModel)
     {
-        public MainWindow()
-        {
-            InitializeComponent();
-            DataContext = new MainWindowVM();
-        }
+        InitializeComponent();
+        DataContext = viewModel;
     }
-}
+}

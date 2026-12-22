@@ -1,0 +1,974 @@
+using System.Collections.ObjectModel;
+using System.Net.Http;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using FinanceTracker.Core.Data;
+using FinanceTracker.Core.Domain;
+using FinanceTracker.Core.Services;
+using FinanceTracker.Services;
+using LiveChartsCore;
+using LiveChartsCore.SkiaSharpView;
+using LiveChartsCore.SkiaSharpView.Painting;
+using SkiaSharp;
+
+namespace FinanceTracker.ViewModel;
+
+public enum AllocationGroupingMode
+{
+    AssetClass,
+    Ticker,
+    Currency
+}
+
+public sealed record AllocationLegendItem(
+    string Label,
+    decimal ValuePln,
+    decimal WeightPercent,
+    string ColorHex);
+
+public partial class InvestmentsViewModel : ObservableObject
+{
+    private static readonly string[] ChartPalette =
+    {
+        "#2ECC71",
+        "#3498DB",
+        "#1ABC9C",
+        "#F1C40F",
+        "#E67E22",
+        "#9B59B6",
+        "#E84393",
+        "#00CEC9",
+        "#E74C3C",
+        "#7F8C8D"
+    };
+
+    private static readonly Dictionary<AssetClass, string> AssetClassColors = new()
+    {
+        [AssetClass.Etf] = "#2ECC71",
+        [AssetClass.Stock] = "#3498DB",
+        [AssetClass.Bond] = "#1ABC9C",
+        [AssetClass.Crypto] = "#E67E22",
+        [AssetClass.Cash] = "#F1C40F"
+    };
+
+    private static readonly string[] DefaultForeignCurrencies = { "EUR", "USD", "GBP", "CHF" };
+    private static readonly TimeSpan AutoRefreshCooldown = TimeSpan.FromMinutes(5);
+
+    private readonly IInvestmentRepository _repository;
+    private readonly IPortfolioCalculator _calculator;
+    private readonly IDialogService _dialogService;
+    private readonly IMarketDataService? _marketDataService;
+    private readonly IFxRateService? _fxRateService;
+
+    private List<InvestmentTransaction> _allTransactions = new();
+    private Dictionary<string, MarketPriceEntry> _marketPrices = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, decimal> _fxRates = new(StringComparer.OrdinalIgnoreCase) { ["PLN"] = 1m };
+    private bool _hasLoadedOnce;
+    private DateTime? _lastMarketRefreshUtc;
+
+    public ObservableCollection<HoldingItem> Holdings { get; } = new();
+    public ObservableCollection<InvestmentTransaction> LedgerTransactions { get; } = new();
+    public ObservableCollection<AllocationLegendItem> AllocationLegend { get; } = new();
+
+    public IReadOnlyList<string> LedgerTypeFilters { get; } =
+        new[] { "All" }.Concat(Enum.GetNames<InvestmentTxType>()).ToList();
+
+    [ObservableProperty]
+    private decimal _totalPortfolioValuePln;
+
+    [ObservableProperty]
+    private decimal _holdingsMarketValuePln;
+
+    [ObservableProperty]
+    private decimal _costBasisPln;
+
+    [ObservableProperty]
+    private decimal _netDepositedCapitalPln;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUnrealizedProfit))]
+    private decimal _unrealizedProfitLossPln;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRealizedProfit))]
+    private decimal _realizedProfitLossPln;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProfit))]
+    private decimal _totalProfitLossPln;
+
+    [ObservableProperty]
+    private decimal _totalProfitLossPercent;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCashNegative))]
+    private decimal _availableCashPln;
+
+    [ObservableProperty]
+    private decimal _totalDividendsAndInterestPln;
+
+    [ObservableProperty]
+    private ISeries[] _allocationSeries = Array.Empty<ISeries>();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLedgerTabSelected))]
+    private bool _isHoldingsTabSelected = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsGroupedByAssetClass))]
+    [NotifyPropertyChangedFor(nameof(IsGroupedByTicker))]
+    [NotifyPropertyChangedFor(nameof(IsGroupedByCurrency))]
+    private AllocationGroupingMode _allocationGrouping = AllocationGroupingMode.AssetClass;
+
+    [ObservableProperty]
+    private string _selectedLedgerFilter = "All";
+
+    [ObservableProperty]
+    private string _ledgerSearchQuery = string.Empty;
+
+    [ObservableProperty]
+    private HoldingItem? _selectedHolding;
+
+    [ObservableProperty]
+    private InvestmentTransaction? _selectedTransaction;
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RefreshButtonLabel))]
+    [NotifyPropertyChangedFor(nameof(CanTriggerRefresh))]
+    private bool _isRefreshingMarketData;
+
+    [ObservableProperty]
+    private string _statusMessage = string.Empty;
+
+    public bool IsProfit => TotalProfitLossPln >= 0m;
+    public bool IsUnrealizedProfit => UnrealizedProfitLossPln >= 0m;
+    public bool IsRealizedProfit => RealizedProfitLossPln >= 0m;
+    public bool IsCashNegative => AvailableCashPln < 0m;
+    public bool IsLedgerTabSelected => !IsHoldingsTabSelected;
+    public bool HasHoldings => Holdings.Count > 0;
+    public bool HasTransactions => LedgerTransactions.Count > 0;
+    public bool HasAllocation => AllocationLegend.Count > 0;
+    public bool IsGroupedByAssetClass => AllocationGrouping == AllocationGroupingMode.AssetClass;
+    public bool IsGroupedByTicker => AllocationGrouping == AllocationGroupingMode.Ticker;
+    public bool IsGroupedByCurrency => AllocationGrouping == AllocationGroupingMode.Currency;
+    public bool CanRefreshMarketData => _marketDataService is not null || _fxRateService is not null;
+    public bool CanTriggerRefresh => CanRefreshMarketData && !IsRefreshingMarketData;
+    public string RefreshButtonLabel => IsRefreshingMarketData ? "Refreshing..." : "Refresh Prices";
+
+    public InvestmentsViewModel(
+        IInvestmentRepository repository,
+        IPortfolioCalculator calculator,
+        IDialogService dialogService,
+        IMarketDataService? marketDataService = null,
+        IFxRateService? fxRateService = null)
+    {
+        _repository = repository;
+        _calculator = calculator;
+        _dialogService = dialogService;
+        _marketDataService = marketDataService;
+        _fxRateService = fxRateService;
+    }
+
+    partial void OnAllocationGroupingChanged(AllocationGroupingMode value)
+    {
+        RebuildAllocationChart();
+    }
+
+    partial void OnSelectedLedgerFilterChanged(string value)
+    {
+        RefreshFilteredLedger();
+    }
+
+    partial void OnLedgerSearchQueryChanged(string value)
+    {
+        RefreshFilteredLedger();
+    }
+
+    [RelayCommand]
+    public async Task EnsureLoadedAsync()
+    {
+        if (!_hasLoadedOnce && !IsBusy)
+        {
+            await LoadAsync();
+        }
+
+        if (_hasLoadedOnce && CanRefreshMarketData && ShouldAutoRefresh())
+        {
+            await RefreshMarketDataAsync();
+        }
+    }
+
+    [RelayCommand]
+    public async Task RefreshMarketDataAsync()
+    {
+        if (IsRefreshingMarketData || !CanRefreshMarketData)
+        {
+            return;
+        }
+
+        IsRefreshingMarketData = true;
+        StatusMessage = "Fetching latest FX rates and market prices...";
+        try
+        {
+            bool anySuccess = false;
+            bool fxUpdated = false;
+            IReadOnlyDictionary<string, decimal>? latestNbpRates = null;
+
+            if (_fxRateService is not null)
+            {
+                try
+                {
+                    latestNbpRates = await _fxRateService.GetLatestRatesToPlnAsync();
+                    fxUpdated = await ApplyFetchedFxRatesAsync(latestNbpRates);
+                    anySuccess |= fxUpdated;
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                {
+                    // Continue to quotes so a transient NBP failure does not block price updates.
+                }
+            }
+
+            int fetchedPrices = 0;
+            int skippedManual = 0;
+            var missingTickers = new List<string>();
+            bool quoteNetworkFailed = false;
+
+            if (_marketDataService is not null && Holdings.Count > 0)
+            {
+                var tickersToFetch = new List<string>();
+                foreach (string ticker in Holdings.Select(h => h.Ticker).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (_marketPrices.TryGetValue(ticker, out var existing) && existing.IsManualOverride)
+                    {
+                        skippedManual++;
+                        continue;
+                    }
+
+                    tickersToFetch.Add(ticker);
+                }
+
+                if (tickersToFetch.Count > 0)
+                {
+                    using var throttle = new SemaphoreSlim(4);
+                    var quoteTasks = tickersToFetch.Select(async ticker =>
+                    {
+                        await throttle.WaitAsync();
+                        try
+                        {
+                            var quote = await _marketDataService.GetQuoteAsync(ticker);
+                            return (Ticker: ticker, Quote: quote, Failed: false);
+                        }
+                        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                        {
+                            return (Ticker: ticker, Quote: (MarketQuote?)null, Failed: true);
+                        }
+                        finally
+                        {
+                            throttle.Release();
+                        }
+                    });
+
+                    var results = await Task.WhenAll(quoteTasks);
+                    foreach (var item in results)
+                    {
+                        if (item.Failed)
+                        {
+                            quoteNetworkFailed = true;
+                            continue;
+                        }
+
+                        if (item.Quote is null)
+                        {
+                            missingTickers.Add(item.Ticker);
+                            continue;
+                        }
+
+                        var entry = new MarketPriceEntry
+                        {
+                            Ticker = item.Ticker,
+                            Price = item.Quote.Price,
+                            Currency = item.Quote.Currency,
+                            UpdatedAtUtc = item.Quote.QuotedAtUtc,
+                            IsManualOverride = false
+                        };
+
+                        await _repository.UpsertMarketPriceAsync(entry);
+                        _marketPrices[item.Ticker] = entry;
+                        fetchedPrices++;
+                        anySuccess = true;
+
+                        await EnsureQuoteCurrencyFxAsync(entry.Currency, latestNbpRates);
+                    }
+                }
+            }
+
+            if (anySuccess)
+            {
+                _lastMarketRefreshUtc = DateTime.UtcNow;
+                RecalculatePortfolio();
+            }
+
+            StatusMessage = BuildRefreshStatusMessage(
+                fetchedPrices,
+                Holdings.Count - skippedManual,
+                skippedManual,
+                missingTickers,
+                fxUpdated,
+                quoteNetworkFailed,
+                anySuccess);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Market refresh failed: {ex.Message}";
+        }
+        finally
+        {
+            IsRefreshingMarketData = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task LoadAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            await _repository.InitializeAsync();
+
+            _allTransactions = (await _repository.GetAllTransactionsAsync()).ToList();
+            _marketPrices = new Dictionary<string, MarketPriceEntry>(
+                await _repository.GetAllMarketPricesAsync(),
+                StringComparer.OrdinalIgnoreCase);
+            _fxRates = new Dictionary<string, decimal>(
+                await _repository.GetAllFxRatesAsync(),
+                StringComparer.OrdinalIgnoreCase);
+
+            _hasLoadedOnce = true;
+            RecalculatePortfolio();
+            StatusMessage = $"{_allTransactions.Count} ledger entries loaded";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Failed to load portfolio: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task AddTransactionAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        var created = await _dialogService.ShowTransactionDialogAsync(
+            null,
+            GetKnownTickers(),
+            _fxRates,
+            GetHeldQuantities());
+
+        if (created is null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var saved = await _repository.AddTransactionAsync(created);
+            _allTransactions.Add(saved);
+            await SeedFxRateIfMissingAsync(saved);
+            if (saved.Type == InvestmentTxType.Buy && !string.IsNullOrEmpty(saved.Ticker))
+            {
+                await TryFetchLiveQuoteForTickerAsync(saved.Ticker);
+            }
+
+            RecalculatePortfolio();
+            StatusMessage = $"Added {saved.Type} {(string.IsNullOrEmpty(saved.Ticker) ? "cash entry" : saved.Ticker)}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Failed to add transaction: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task EditTransactionAsync(InvestmentTransaction? transaction)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        var target = transaction ?? SelectedTransaction;
+        if (target is null)
+        {
+            return;
+        }
+
+        var updated = await _dialogService.ShowTransactionDialogAsync(
+            target,
+            GetKnownTickers(),
+            _fxRates,
+            GetHeldQuantities());
+
+        if (updated is null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            await _repository.UpdateTransactionAsync(updated);
+            int idx = _allTransactions.FindIndex(t => t.Id == updated.Id);
+            if (idx >= 0)
+            {
+                _allTransactions[idx] = updated;
+            }
+
+            await SeedFxRateIfMissingAsync(updated);
+            RecalculatePortfolio();
+            StatusMessage = $"Updated transaction #{updated.Id}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Failed to update transaction: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeleteTransactionAsync(InvestmentTransaction? transaction)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        var target = transaction ?? SelectedTransaction;
+        if (target is null)
+        {
+            return;
+        }
+
+        string label = string.IsNullOrEmpty(target.Ticker)
+            ? $"{target.Type} ({target.TotalPln:N2} zł)"
+            : $"{target.Type} {target.Ticker} ({target.Quantity:0.####})";
+
+        if (!_dialogService.Confirm("Delete Transaction", $"Remove {label} from the ledger?"))
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            await _repository.DeleteTransactionAsync(target.Id);
+            _allTransactions.RemoveAll(t => t.Id == target.Id);
+            RecalculatePortfolio();
+            StatusMessage = $"Deleted {label}";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Failed to delete transaction: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task UpdatePriceAsync(HoldingItem? holding)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        var target = holding ?? SelectedHolding;
+        if (target is null)
+        {
+            return;
+        }
+
+        bool hasCached = _marketPrices.TryGetValue(target.Ticker, out var cached);
+        bool hasManualOverride = hasCached && cached!.IsManualOverride;
+        decimal initialPrice = hasCached ? cached!.Price : target.CurrentPricePln;
+        string initialCurrency = hasCached ? cached!.Currency : "PLN";
+
+        var dialogResult = await _dialogService.ShowPriceOverrideDialogAsync(
+            target.Ticker,
+            initialPrice,
+            initialCurrency,
+            hasManualOverride);
+
+        if (dialogResult is null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            if (dialogResult.ClearOverride)
+            {
+                await _repository.DeleteMarketPriceAsync(target.Ticker);
+                _marketPrices.Remove(target.Ticker);
+                bool fetchedLive = await TryFetchLiveQuoteForTickerAsync(target.Ticker);
+                RecalculatePortfolio();
+                StatusMessage = fetchedLive
+                    ? $"Switched {target.Ticker} back to live market price"
+                    : $"Reset {target.Ticker} price to last trade";
+            }
+            else if (dialogResult.UpdatedPrice is not null)
+            {
+                await _repository.UpsertMarketPriceAsync(dialogResult.UpdatedPrice);
+                _marketPrices[dialogResult.UpdatedPrice.Ticker] = dialogResult.UpdatedPrice;
+                RecalculatePortfolio();
+                StatusMessage = $"Updated {dialogResult.UpdatedPrice.Ticker} price to {dialogResult.UpdatedPrice.Price:N2} {dialogResult.UpdatedPrice.Currency}";
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Failed to update price: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ManageFxRatesAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        var updatedRates = await _dialogService.ShowFxRatesDialogAsync(_fxRates);
+        if (updatedRates is null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            foreach (var entry in updatedRates)
+            {
+                await _repository.UpsertFxRateAsync(entry);
+                _fxRates[entry.Currency] = entry.RateToPln;
+            }
+
+            RecalculatePortfolio();
+            StatusMessage = $"Updated {updatedRates.Count} FX rate(s)";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Failed to save FX rates: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void SelectHoldingsTab() => IsHoldingsTabSelected = true;
+
+    [RelayCommand]
+    private void SelectLedgerTab() => IsHoldingsTabSelected = false;
+
+    [RelayCommand]
+    private void SetAllocationGrouping(AllocationGroupingMode mode) => AllocationGrouping = mode;
+
+    public void RecalculatePortfolio()
+    {
+        PortfolioSnapshot snapshot = _calculator.Calculate(_allTransactions, _marketPrices, _fxRates);
+        PortfolioSummary summary = snapshot.Summary;
+
+        TotalPortfolioValuePln = summary.TotalPortfolioValuePln;
+        HoldingsMarketValuePln = summary.HoldingsMarketValuePln;
+        CostBasisPln = summary.CostBasisPln;
+        NetDepositedCapitalPln = summary.NetDepositedCapitalPln;
+        UnrealizedProfitLossPln = summary.UnrealizedProfitLossPln;
+        RealizedProfitLossPln = summary.RealizedProfitLossPln;
+        TotalProfitLossPln = summary.TotalProfitLossPln;
+        TotalProfitLossPercent = summary.TotalProfitLossPercent;
+        AvailableCashPln = summary.AvailableCashPln;
+        TotalDividendsAndInterestPln = summary.TotalDividendsAndInterestPln;
+
+        Holdings.Clear();
+        foreach (var holding in snapshot.Holdings)
+        {
+            Holdings.Add(holding);
+        }
+
+        OnPropertyChanged(nameof(HasHoldings));
+
+        RefreshFilteredLedger();
+        RebuildAllocationChart();
+    }
+
+    private bool ShouldAutoRefresh() =>
+        _lastMarketRefreshUtc is null ||
+        DateTime.UtcNow - _lastMarketRefreshUtc.Value >= AutoRefreshCooldown;
+
+    private async Task<bool> ApplyFetchedFxRatesAsync(IReadOnlyDictionary<string, decimal> latestRates)
+    {
+        var currenciesToSave = new HashSet<string>(DefaultForeignCurrencies, StringComparer.OrdinalIgnoreCase);
+        foreach (string key in _fxRates.Keys)
+        {
+            currenciesToSave.Add(key);
+        }
+
+        foreach (var holding in Holdings)
+        {
+            currenciesToSave.Add(holding.Currency);
+        }
+
+        foreach (var price in _marketPrices.Values)
+        {
+            currenciesToSave.Add(price.Currency);
+        }
+
+        currenciesToSave.Remove("PLN");
+
+        bool updatedAny = false;
+        DateTime now = DateTime.UtcNow;
+        foreach (string currency in currenciesToSave)
+        {
+            if (!latestRates.TryGetValue(currency, out decimal rate) || rate <= 0m)
+            {
+                continue;
+            }
+
+            var entry = new FxRateEntry
+            {
+                Currency = currency.Trim().ToUpperInvariant(),
+                RateToPln = rate,
+                UpdatedAtUtc = now
+            };
+            await _repository.UpsertFxRateAsync(entry);
+            _fxRates[entry.Currency] = rate;
+            updatedAny = true;
+        }
+
+        return updatedAny;
+    }
+
+    private async Task EnsureQuoteCurrencyFxAsync(
+        string currency,
+        IReadOnlyDictionary<string, decimal>? latestNbpRates)
+    {
+        if (string.Equals(currency, "PLN", StringComparison.OrdinalIgnoreCase) || _fxRates.ContainsKey(currency))
+        {
+            return;
+        }
+
+        decimal? rate = null;
+        if (latestNbpRates is not null && latestNbpRates.TryGetValue(currency, out decimal fromTable) && fromTable > 0m)
+        {
+            rate = fromTable;
+        }
+        else if (_fxRateService is not null)
+        {
+            try
+            {
+                rate = await _fxRateService.GetRateToPlnAsync(currency, DateOnly.FromDateTime(DateTime.UtcNow));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                return;
+            }
+        }
+
+        if (rate is > 0m)
+        {
+            var fxEntry = new FxRateEntry
+            {
+                Currency = currency.Trim().ToUpperInvariant(),
+                RateToPln = rate.Value,
+                UpdatedAtUtc = DateTime.UtcNow
+            };
+            await _repository.UpsertFxRateAsync(fxEntry);
+            _fxRates[fxEntry.Currency] = rate.Value;
+        }
+    }
+
+    private async Task<bool> TryFetchLiveQuoteForTickerAsync(string ticker)
+    {
+        if (_marketDataService is null || string.IsNullOrWhiteSpace(ticker))
+        {
+            return false;
+        }
+
+        string normalized = ticker.Trim().ToUpperInvariant();
+        if (_marketPrices.TryGetValue(normalized, out var existing) && existing.IsManualOverride)
+        {
+            return false;
+        }
+
+        try
+        {
+            MarketQuote? quote = await _marketDataService.GetQuoteAsync(normalized);
+            if (quote is null)
+            {
+                return false;
+            }
+
+            var entry = new MarketPriceEntry
+            {
+                Ticker = normalized,
+                Price = quote.Price,
+                Currency = quote.Currency,
+                UpdatedAtUtc = quote.QuotedAtUtc,
+                IsManualOverride = false
+            };
+
+            await _repository.UpsertMarketPriceAsync(entry);
+            _marketPrices[normalized] = entry;
+            await EnsureQuoteCurrencyFxAsync(entry.Currency, null);
+            return true;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private static string BuildRefreshStatusMessage(
+        int fetchedPrices,
+        int expectedAutoPrices,
+        int skippedManual,
+        List<string> missingTickers,
+        bool fxUpdated,
+        bool quoteNetworkFailed,
+        bool anySuccess)
+    {
+        if (!anySuccess)
+        {
+            return missingTickers.Count > 0 && !quoteNetworkFailed
+                ? $"No live quotes found for: {string.Join(", ", missingTickers)}"
+                : "Offline or market data unavailable — showing cached prices";
+        }
+
+        var parts = new List<string>();
+        if (expectedAutoPrices > 0)
+        {
+            parts.Add($"Prices {fetchedPrices}/{expectedAutoPrices}");
+        }
+
+        if (fxUpdated)
+        {
+            parts.Add("NBP FX updated");
+        }
+
+        if (skippedManual > 0)
+        {
+            parts.Add($"{skippedManual} manual kept");
+        }
+
+        if (missingTickers.Count > 0)
+        {
+            parts.Add($"not found: {string.Join(", ", missingTickers)}");
+        }
+
+        parts.Add(DateTime.Now.ToString("HH:mm"));
+        return string.Join(" • ", parts);
+    }
+
+    private async Task SeedFxRateIfMissingAsync(InvestmentTransaction tx)
+    {
+        if (string.Equals(tx.Currency, "PLN", StringComparison.OrdinalIgnoreCase) || tx.ExchangeRateToPln <= 0m)
+        {
+            return;
+        }
+
+        if (!_fxRates.ContainsKey(tx.Currency))
+        {
+            var entry = new FxRateEntry
+            {
+                Currency = tx.Currency,
+                RateToPln = tx.ExchangeRateToPln,
+                UpdatedAtUtc = DateTime.UtcNow
+            };
+            await _repository.UpsertFxRateAsync(entry);
+            _fxRates[tx.Currency] = tx.ExchangeRateToPln;
+        }
+    }
+
+    private List<string> GetKnownTickers() =>
+        _allTransactions
+            .Select(t => t.Ticker)
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private Dictionary<string, decimal> GetHeldQuantities() =>
+        Holdings.ToDictionary(h => h.Ticker, h => h.Quantity, StringComparer.OrdinalIgnoreCase);
+
+    private void RefreshFilteredLedger()
+    {
+        IEnumerable<InvestmentTransaction> query = _allTransactions
+            .OrderByDescending(t => t.Date)
+            .ThenByDescending(t => t.Id);
+
+        if (!string.Equals(SelectedLedgerFilter, "All", StringComparison.OrdinalIgnoreCase) &&
+            Enum.TryParse<InvestmentTxType>(SelectedLedgerFilter, out var filterType))
+        {
+            query = query.Where(t => t.Type == filterType);
+        }
+
+        if (!string.IsNullOrWhiteSpace(LedgerSearchQuery))
+        {
+            string term = LedgerSearchQuery.Trim();
+            query = query.Where(t =>
+                t.Ticker.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                t.Notes.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                t.Currency.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+
+        LedgerTransactions.Clear();
+        foreach (var tx in query)
+        {
+            LedgerTransactions.Add(tx);
+        }
+
+        OnPropertyChanged(nameof(HasTransactions));
+    }
+
+    private void RebuildAllocationChart()
+    {
+        var slices = new List<(string Label, decimal ValuePln, string ColorHex)>();
+
+        switch (AllocationGrouping)
+        {
+            case AllocationGroupingMode.AssetClass:
+                var byClass = Holdings
+                    .GroupBy(h => h.AssetClass)
+                    .Select(g => (Class: g.Key, Value: g.Sum(x => x.MarketValuePln)))
+                    .Where(x => x.Value > 0m)
+                    .ToList();
+
+                if (AvailableCashPln > 0m)
+                {
+                    int cashIdx = byClass.FindIndex(x => x.Class == AssetClass.Cash);
+                    if (cashIdx >= 0)
+                    {
+                        byClass[cashIdx] = (AssetClass.Cash, byClass[cashIdx].Value + AvailableCashPln);
+                    }
+                    else
+                    {
+                        byClass.Add((AssetClass.Cash, AvailableCashPln));
+                    }
+                }
+
+                foreach (var item in byClass.OrderByDescending(x => x.Value))
+                {
+                    string hex = AssetClassColors.GetValueOrDefault(item.Class, ChartPalette[0]);
+                    slices.Add((FormatAssetClass(item.Class), item.Value, hex));
+                }
+                break;
+
+            case AllocationGroupingMode.Ticker:
+                int tickerColorIdx = 0;
+                foreach (var holding in Holdings.Where(h => h.MarketValuePln > 0m).OrderByDescending(h => h.MarketValuePln))
+                {
+                    string hex = ChartPalette[tickerColorIdx++ % ChartPalette.Length];
+                    slices.Add((holding.Ticker, holding.MarketValuePln, hex));
+                }
+
+                if (AvailableCashPln > 0m)
+                {
+                    slices.Add(("Cash (PLN)", AvailableCashPln, AssetClassColors[AssetClass.Cash]));
+                }
+                break;
+
+            case AllocationGroupingMode.Currency:
+                var byCurrency = Holdings
+                    .GroupBy(h => h.Currency, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => (Currency: g.Key.ToUpperInvariant(), Value: g.Sum(x => x.MarketValuePln)))
+                    .Where(x => x.Value > 0m)
+                    .ToList();
+
+                if (AvailableCashPln > 0m)
+                {
+                    int plnIdx = byCurrency.FindIndex(x => x.Currency == "PLN");
+                    if (plnIdx >= 0)
+                    {
+                        byCurrency[plnIdx] = ("PLN", byCurrency[plnIdx].Value + AvailableCashPln);
+                    }
+                    else
+                    {
+                        byCurrency.Add(("PLN", AvailableCashPln));
+                    }
+                }
+
+                int currColorIdx = 0;
+                foreach (var item in byCurrency.OrderByDescending(x => x.Value))
+                {
+                    string hex = ChartPalette[currColorIdx++ % ChartPalette.Length];
+                    slices.Add((item.Currency, item.Value, hex));
+                }
+                break;
+        }
+
+        decimal totalSliceValue = slices.Sum(s => s.ValuePln);
+
+        AllocationLegend.Clear();
+        var seriesList = new List<ISeries>(slices.Count);
+
+        foreach (var slice in slices)
+        {
+            decimal weight = totalSliceValue > 0m ? slice.ValuePln / totalSliceValue : 0m;
+            AllocationLegend.Add(new AllocationLegendItem(slice.Label, slice.ValuePln, weight, slice.ColorHex));
+
+            // LiveCharts2 requires double; keep all portfolio math in decimal up to this boundary.
+            seriesList.Add(new PieSeries<double>
+            {
+                Name = slice.Label,
+                Values = new[] { (double)slice.ValuePln },
+                InnerRadius = 56,
+                HoverPushout = 6,
+                Fill = new SolidColorPaint(SKColor.Parse(slice.ColorHex)),
+                Stroke = new SolidColorPaint(SKColor.Parse("#1A1A1A"), 2)
+            });
+        }
+
+        AllocationSeries = seriesList.ToArray();
+        OnPropertyChanged(nameof(HasAllocation));
+    }
+
+    private static string FormatAssetClass(AssetClass assetClass) => assetClass switch
+    {
+        AssetClass.Etf => "ETFs",
+        AssetClass.Stock => "Stocks",
+        AssetClass.Bond => "Bonds",
+        AssetClass.Crypto => "Crypto",
+        AssetClass.Cash => "Cash",
+        _ => assetClass.ToString()
+    };
+}

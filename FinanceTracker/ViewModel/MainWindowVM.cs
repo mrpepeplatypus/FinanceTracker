@@ -1,50 +1,40 @@
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
-namespace FinanceTracker.ViewModel
+namespace FinanceTracker.ViewModel;
+
+public partial class MainWindowVM : ObservableObject
 {
-    public class MainWindowVM : INotifyPropertyChanged
+    private readonly IncomeListVM _incomesVm;
+    private readonly SpendingsListVM _spendingsVm;
+    private readonly InvestmentsViewModel _investmentsVm;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsIncomesActive))]
+    [NotifyPropertyChangedFor(nameof(IsSpendingsActive))]
+    [NotifyPropertyChangedFor(nameof(IsInvestmentsActive))]
+    private object? _currentView;
+
+    public bool IsIncomesActive => ReferenceEquals(CurrentView, _incomesVm);
+    public bool IsSpendingsActive => ReferenceEquals(CurrentView, _spendingsVm);
+    public bool IsInvestmentsActive => ReferenceEquals(CurrentView, _investmentsVm);
+
+    public MainWindowVM(
+        IncomeListVM incomesVm,
+        SpendingsListVM spendingsVm,
+        InvestmentsViewModel investmentsVm)
     {
-        public event PropertyChangedEventHandler? PropertyChanged;
-
-        private object? _currentView;
-
-        public object? CurrentView
-        {
-            get => _currentView;
-            set
-            {
-                if (!ReferenceEquals(_currentView, value))
-                {
-                    _currentView = value;
-                    OnPropertyChanged();
-                    CommandManager.InvalidateRequerySuggested();
-                }
-            }
-        }
-
-        public ICommand ShowIncomesCommand { get; }
-        public ICommand ShowSpendingsCommand { get; }
-        public ICommand ShowInvestmentsCommand { get; }
-
-        public MainWindowVM()
-        {
-            // Fresh VM instances avoid reparenting LiveCharts PieSeries elements across views.
-            ShowIncomesCommand = new RelayCommand(
-                () => CurrentView = new IncomeListVM(),
-                () => CurrentView is not IncomeListVM);
-            ShowSpendingsCommand = new RelayCommand(
-                () => CurrentView = new SpendingsListVM(),
-                () => CurrentView is not SpendingsListVM);
-            ShowInvestmentsCommand = new RelayCommand(
-                () => CurrentView = new InvestmentsListVM(),
-                () => CurrentView is not InvestmentsListVM);
-        }
-
-        protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
-        {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-        }
+        _incomesVm = incomesVm;
+        _spendingsVm = spendingsVm;
+        _investmentsVm = investmentsVm;
     }
+
+    [RelayCommand]
+    private void ShowIncomes() => CurrentView = _incomesVm;
+
+    [RelayCommand]
+    private void ShowSpendings() => CurrentView = _spendingsVm;
+
+    [RelayCommand]
+    private void ShowInvestments() => CurrentView = _investmentsVm;
 }

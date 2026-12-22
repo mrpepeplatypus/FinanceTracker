@@ -5,6 +5,10 @@ VisualStudioVersion = 17.14.36518.9 d17.14
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FinanceTracker", "FinanceTracker\FinanceTracker.csproj", "{2F45C70C-432A-4078-959F-9F6047471883}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FinanceTracker.Core", "FinanceTracker.Core\FinanceTracker.Core.csproj", "{6A9B8E14-4C37-4D2B-9A2E-71F5F8E2C101}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FinanceTracker.Tests", "FinanceTracker.Tests\FinanceTracker.Tests.csproj", "{9C4D1A52-8B10-4E63-B7F4-52A1D3E8F202}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -15,6 +19,14 @@ Global
 		{2F45C70C-432A-4078-959F-9F6047471883}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{2F45C70C-432A-4078-959F-9F6047471883}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{2F45C70C-432A-4078-959F-9F6047471883}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6A9B8E14-4C37-4D2B-9A2E-71F5F8E2C101}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6A9B8E14-4C37-4D2B-9A2E-71F5F8E2C101}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6A9B8E14-4C37-4D2B-9A2E-71F5F8E2C101}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6A9B8E14-4C37-4D2B-9A2E-71F5F8E2C101}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9C4D1A52-8B10-4E63-B7F4-52A1D3E8F202}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9C4D1A52-8B10-4E63-B7F4-52A1D3E8F202}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9C4D1A52-8B10-4E63-B7F4-52A1D3E8F202}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9C4D1A52-8B10-4E63-B7F4-52A1D3E8F202}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
