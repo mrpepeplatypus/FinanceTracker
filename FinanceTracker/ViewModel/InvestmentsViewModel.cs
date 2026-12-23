@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using FinanceTracker.Core.Data;
 using FinanceTracker.Core.Domain;
 using FinanceTracker.Core.Services;
+using FinanceTracker.Localization;
 using FinanceTracker.Services;
 using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
@@ -58,12 +59,14 @@ public partial class InvestmentsViewModel : ObservableObject
     private readonly IDialogService _dialogService;
     private readonly IMarketDataService? _marketDataService;
     private readonly IFxRateService? _fxRateService;
+    private readonly ILocalizationService _localization;
 
     private List<InvestmentTransaction> _allTransactions = new();
     private Dictionary<string, MarketPriceEntry> _marketPrices = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, decimal> _fxRates = new(StringComparer.OrdinalIgnoreCase) { ["PLN"] = 1m };
     private bool _hasLoadedOnce;
     private DateTime? _lastMarketRefreshUtc;
+    private Func<string>? _statusFormatter;
 
     public ObservableCollection<HoldingItem> Holdings { get; } = new();
     public ObservableCollection<InvestmentTransaction> LedgerTransactions { get; } = new();
@@ -155,20 +158,43 @@ public partial class InvestmentsViewModel : ObservableObject
     public bool IsGroupedByCurrency => AllocationGrouping == AllocationGroupingMode.Currency;
     public bool CanRefreshMarketData => _marketDataService is not null || _fxRateService is not null;
     public bool CanTriggerRefresh => CanRefreshMarketData && !IsRefreshingMarketData;
-    public string RefreshButtonLabel => IsRefreshingMarketData ? "Refreshing..." : "Refresh Prices";
+    public string RefreshButtonLabel => _localization.GetString(
+        IsRefreshingMarketData
+            ? LocalizationKeys.InvestmentsRefreshing
+            : LocalizationKeys.InvestmentsRefreshPrices);
 
     public InvestmentsViewModel(
         IInvestmentRepository repository,
         IPortfolioCalculator calculator,
         IDialogService dialogService,
         IMarketDataService? marketDataService = null,
-        IFxRateService? fxRateService = null)
+        IFxRateService? fxRateService = null,
+        ILocalizationService? localization = null)
     {
         _repository = repository;
         _calculator = calculator;
         _dialogService = dialogService;
         _marketDataService = marketDataService;
         _fxRateService = fxRateService;
+        _localization = localization ?? LocalizationService.Current;
+        _localization.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(RefreshButtonLabel));
+        if (_statusFormatter is not null)
+        {
+            StatusMessage = _statusFormatter();
+        }
+
+        RebuildAllocationChart();
+    }
+
+    private void SetStatus(Func<string> formatter)
+    {
+        _statusFormatter = formatter;
+        StatusMessage = formatter();
     }
 
     partial void OnAllocationGroupingChanged(AllocationGroupingMode value)
@@ -209,7 +235,7 @@ public partial class InvestmentsViewModel : ObservableObject
         }
 
         IsRefreshingMarketData = true;
-        StatusMessage = "Fetching latest FX rates and market prices...";
+        SetStatus(() => _localization.GetString(LocalizationKeys.InvestmentsStatusFetching));
         try
         {
             bool anySuccess = false;
@@ -310,18 +336,23 @@ public partial class InvestmentsViewModel : ObservableObject
                 RecalculatePortfolio();
             }
 
-            StatusMessage = BuildRefreshStatusMessage(
+            int expectedAutoPrices = Holdings.Count - skippedManual;
+            var missingSnapshot = missingTickers.ToList();
+            string timestamp = DateTime.Now.ToString("HH:mm");
+            SetStatus(() => BuildRefreshStatusMessage(
                 fetchedPrices,
-                Holdings.Count - skippedManual,
+                expectedAutoPrices,
                 skippedManual,
-                missingTickers,
+                missingSnapshot,
                 fxUpdated,
                 quoteNetworkFailed,
-                anySuccess);
+                anySuccess,
+                timestamp));
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Market refresh failed: {ex.Message}";
+            string message = ex.Message;
+            SetStatus(() => _localization.Format(LocalizationKeys.InvestmentsStatusRefreshFailed, message));
         }
         finally
         {
@@ -352,11 +383,13 @@ public partial class InvestmentsViewModel : ObservableObject
 
             _hasLoadedOnce = true;
             RecalculatePortfolio();
-            StatusMessage = $"{_allTransactions.Count} ledger entries loaded";
+            int count = _allTransactions.Count;
+            SetStatus(() => _localization.Format(LocalizationKeys.InvestmentsStatusEntriesLoaded, count));
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Failed to load portfolio: {ex.Message}";
+            string message = ex.Message;
+            SetStatus(() => _localization.Format(LocalizationKeys.InvestmentsStatusLoadFailed, message));
         }
         finally
         {
@@ -396,11 +429,19 @@ public partial class InvestmentsViewModel : ObservableObject
 
             await EnsureQuoteCurrencyFxAsync(saved.Currency, null);
             RecalculatePortfolio();
-            StatusMessage = $"Added {saved.Type} {(string.IsNullOrEmpty(saved.Ticker) ? "cash entry" : saved.Ticker)}";
+            var savedType = saved.Type;
+            string savedTicker = saved.Ticker;
+            SetStatus(() => _localization.Format(
+                LocalizationKeys.InvestmentsStatusAdded,
+                _localization.FormatTransactionType(savedType),
+                string.IsNullOrEmpty(savedTicker)
+                    ? _localization.GetString(LocalizationKeys.InvestmentsStatusCashEntry)
+                    : savedTicker));
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Failed to add transaction: {ex.Message}";
+            string message = ex.Message;
+            SetStatus(() => _localization.Format(LocalizationKeys.InvestmentsStatusAddFailed, message));
         }
         finally
         {
@@ -445,11 +486,13 @@ public partial class InvestmentsViewModel : ObservableObject
 
             await SeedFxRateIfMissingAsync(updated);
             RecalculatePortfolio();
-            StatusMessage = $"Updated transaction #{updated.Id}";
+            int updatedId = updated.Id;
+            SetStatus(() => _localization.Format(LocalizationKeys.InvestmentsStatusUpdatedTx, updatedId));
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Failed to update transaction: {ex.Message}";
+            string message = ex.Message;
+            SetStatus(() => _localization.Format(LocalizationKeys.InvestmentsStatusUpdateFailed, message));
         }
         finally
         {
@@ -471,11 +514,13 @@ public partial class InvestmentsViewModel : ObservableObject
             return;
         }
 
-        string label = string.IsNullOrEmpty(target.Ticker)
-            ? $"{target.Type} ({target.TotalPln:N2} zł)"
-            : $"{target.Type} {target.Ticker} ({target.Quantity:0.####})";
+        string FormatDeleteLabel() => string.IsNullOrEmpty(target.Ticker)
+            ? $"{_localization.FormatTransactionType(target.Type)} ({target.TotalPln.ToString("N2", _localization.CurrentCulture)} zł)"
+            : $"{_localization.FormatTransactionType(target.Type)} {target.Ticker} ({target.Quantity.ToString("0.####", _localization.CurrentCulture)})";
 
-        if (!_dialogService.Confirm("Delete Transaction", $"Remove {label} from the ledger?"))
+        string confirmTitle = _localization.GetString(LocalizationKeys.InvestmentsDeleteConfirmTitle);
+        string confirmMessage = _localization.Format(LocalizationKeys.InvestmentsDeleteConfirmMessage, FormatDeleteLabel());
+        if (!_dialogService.Confirm(confirmTitle, confirmMessage))
         {
             return;
         }
@@ -486,11 +531,12 @@ public partial class InvestmentsViewModel : ObservableObject
             await _repository.DeleteTransactionAsync(target.Id);
             _allTransactions.RemoveAll(t => t.Id == target.Id);
             RecalculatePortfolio();
-            StatusMessage = $"Deleted {label}";
+            SetStatus(() => _localization.Format(LocalizationKeys.InvestmentsStatusDeleted, FormatDeleteLabel()));
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Failed to delete transaction: {ex.Message}";
+            string message = ex.Message;
+            SetStatus(() => _localization.Format(LocalizationKeys.InvestmentsStatusDeleteFailed, message));
         }
         finally
         {
@@ -537,21 +583,30 @@ public partial class InvestmentsViewModel : ObservableObject
                 _marketPrices.Remove(target.Ticker);
                 bool fetchedLive = await TryFetchLiveQuoteForTickerAsync(target.Ticker);
                 RecalculatePortfolio();
-                StatusMessage = fetchedLive
-                    ? $"Switched {target.Ticker} back to live market price"
-                    : $"Reset {target.Ticker} price to last trade";
+                string targetTicker = target.Ticker;
+                SetStatus(() => _localization.Format(
+                    fetchedLive
+                        ? LocalizationKeys.InvestmentsStatusSwitchedLive
+                        : LocalizationKeys.InvestmentsStatusResetLastTrade,
+                    targetTicker));
             }
             else if (dialogResult.UpdatedPrice is not null)
             {
                 await _repository.UpsertMarketPriceAsync(dialogResult.UpdatedPrice);
                 _marketPrices[dialogResult.UpdatedPrice.Ticker] = dialogResult.UpdatedPrice;
                 RecalculatePortfolio();
-                StatusMessage = $"Updated {dialogResult.UpdatedPrice.Ticker} price to {dialogResult.UpdatedPrice.Price:N2} {dialogResult.UpdatedPrice.Currency}";
+                var updatedPrice = dialogResult.UpdatedPrice;
+                SetStatus(() => _localization.Format(
+                    LocalizationKeys.InvestmentsStatusUpdatedPrice,
+                    updatedPrice.Ticker,
+                    updatedPrice.Price,
+                    updatedPrice.Currency));
             }
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Failed to update price: {ex.Message}";
+            string message = ex.Message;
+            SetStatus(() => _localization.Format(LocalizationKeys.InvestmentsStatusUpdatePriceFailed, message));
         }
         finally
         {
@@ -708,44 +763,45 @@ public partial class InvestmentsViewModel : ObservableObject
         }
     }
 
-    private static string BuildRefreshStatusMessage(
+    private string BuildRefreshStatusMessage(
         int fetchedPrices,
         int expectedAutoPrices,
         int skippedManual,
         List<string> missingTickers,
         bool fxUpdated,
         bool quoteNetworkFailed,
-        bool anySuccess)
+        bool anySuccess,
+        string timestamp)
     {
         if (!anySuccess)
         {
             return missingTickers.Count > 0 && !quoteNetworkFailed
-                ? $"No live quotes found for: {string.Join(", ", missingTickers)}"
-                : "Offline or market data unavailable — showing cached prices";
+                ? _localization.Format(LocalizationKeys.InvestmentsStatusNoLiveQuotes, string.Join(", ", missingTickers))
+                : _localization.GetString(LocalizationKeys.InvestmentsStatusOfflineCached);
         }
 
         var parts = new List<string>();
         if (expectedAutoPrices > 0)
         {
-            parts.Add($"Prices {fetchedPrices}/{expectedAutoPrices}");
+            parts.Add(_localization.Format(LocalizationKeys.InvestmentsStatusPricesCount, fetchedPrices, expectedAutoPrices));
         }
 
         if (fxUpdated)
         {
-            parts.Add("NBP FX updated");
+            parts.Add(_localization.GetString(LocalizationKeys.InvestmentsStatusNbpUpdated));
         }
 
         if (skippedManual > 0)
         {
-            parts.Add($"{skippedManual} manual kept");
+            parts.Add(_localization.Format(LocalizationKeys.InvestmentsStatusManualKept, skippedManual));
         }
 
         if (missingTickers.Count > 0)
         {
-            parts.Add($"not found: {string.Join(", ", missingTickers)}");
+            parts.Add(_localization.Format(LocalizationKeys.InvestmentsStatusNotFound, string.Join(", ", missingTickers)));
         }
 
-        parts.Add(DateTime.Now.ToString("HH:mm"));
+        parts.Add(timestamp);
         return string.Join(" • ", parts);
     }
 
@@ -852,7 +908,7 @@ public partial class InvestmentsViewModel : ObservableObject
 
                 if (AvailableCashPln > 0m)
                 {
-                    slices.Add(("Cash (PLN)", AvailableCashPln, AssetClassColors[AssetClass.Cash]));
+                    slices.Add((_localization.GetString(LocalizationKeys.InvestmentsCashPlnSlice), AvailableCashPln, AssetClassColors[AssetClass.Cash]));
                 }
                 break;
 
@@ -911,13 +967,6 @@ public partial class InvestmentsViewModel : ObservableObject
         OnPropertyChanged(nameof(HasAllocation));
     }
 
-    private static string FormatAssetClass(AssetClass assetClass) => assetClass switch
-    {
-        AssetClass.Etf => "ETFs",
-        AssetClass.Stock => "Stocks",
-        AssetClass.Bond => "Bonds",
-        AssetClass.Crypto => "Crypto",
-        AssetClass.Cash => "Cash",
-        _ => assetClass.ToString()
-    };
+    private string FormatAssetClass(AssetClass assetClass) =>
+        _localization.FormatAssetClass(assetClass, plural: true);
 }

@@ -1,23 +1,28 @@
 ﻿using FinanceTracker.Core.Data;
 using FinanceTracker.Core.Domain;
+using FinanceTracker.Localization;
 using FinanceTracker.Services;
 
 namespace FinanceTracker.ViewModel;
 
 public sealed class IncomeListVM : CashFlowViewModel
 {
-    public IncomeListVM(ICashFlowRepository repository, IDialogService dialogService)
+    public IncomeListVM(
+        ICashFlowRepository repository,
+        IDialogService dialogService,
+        ILocalizationService? localization = null)
         : base(
             repository,
             dialogService,
             CashFlowKind.Income,
-            headerTitle: "YOUR INCOMES THIS MONTH",
-            totalLabel: "TOTAL MONTHLY INCOME",
-            valueToolTip: "Total income",
+            headerTitleKey: LocalizationKeys.IncomesHeader,
+            totalLabelKey: LocalizationKeys.IncomesTotalLabel,
+            valueToolTipKey: LocalizationKeys.IncomesValueToolTip,
             accentColorHex: "#51CD59",
             valueColorHex: "#4CAF50",
-            defaultCategoryName: "New Income",
-            seedCategoryNames: new[] { "Job", "Freelancing" })
+            defaultCategoryNameKey: LocalizationKeys.IncomesDefaultCategory,
+            seedCategoryNameKeys: new[] { LocalizationKeys.IncomesSeedJob, LocalizationKeys.IncomesSeedFreelancing },
+            localization: localization)
     {
     }
 }

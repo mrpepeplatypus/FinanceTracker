@@ -1,6 +1,7 @@
 using System.Windows;
 using FinanceTracker.Core.Domain;
 using FinanceTracker.Core.Services;
+using FinanceTracker.Localization;
 using FinanceTracker.View.Dialogs;
 using FinanceTracker.View.InvestmentsView;
 using FinanceTracker.ViewModel;
@@ -11,13 +12,16 @@ public sealed class WpfDialogService : IDialogService
 {
     private readonly IMarketDataService? _marketDataService;
     private readonly IFxRateService? _fxRateService;
+    private readonly ILocalizationService _localization;
 
     public WpfDialogService(
         IMarketDataService? marketDataService = null,
-        IFxRateService? fxRateService = null)
+        IFxRateService? fxRateService = null,
+        ILocalizationService? localization = null)
     {
         _marketDataService = marketDataService;
         _fxRateService = fxRateService;
+        _localization = localization ?? LocalizationService.Current;
     }
 
     public Task<InvestmentTransaction?> ShowTransactionDialogAsync(
@@ -32,7 +36,8 @@ public sealed class WpfDialogService : IDialogService
             fxRates,
             heldQuantities,
             _marketDataService,
-            _fxRateService);
+            _fxRateService,
+            _localization);
         var dialog = new TransactionDialogWindow
         {
             DataContext = vm,
@@ -51,7 +56,7 @@ public sealed class WpfDialogService : IDialogService
         string currency,
         bool hasExistingOverride)
     {
-        var vm = new PriceOverrideViewModel(ticker, currentPrice, currency, hasExistingOverride);
+        var vm = new PriceOverrideViewModel(ticker, currentPrice, currency, hasExistingOverride, _localization);
         var dialog = new PriceOverrideDialogWindow
         {
             DataContext = vm,

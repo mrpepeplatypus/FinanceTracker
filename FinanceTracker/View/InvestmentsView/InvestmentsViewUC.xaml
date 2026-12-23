@@ -5,6 +5,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:lvc2="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
              xmlns:vm="clr-namespace:FinanceTracker.ViewModel"
+             xmlns:loc="clr-namespace:FinanceTracker.Localization"
              mc:Ignorable="d"
              d:DesignHeight="720" d:DesignWidth="1040"
              FontFamily="{StaticResource JetBrainsMono}"
@@ -139,7 +140,7 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Text="INVESTMENTS PORTFOLIO"
+                    <TextBlock Text="{loc:Translate Investments_Header}"
                                FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                FontSize="20"
                                Foreground="{StaticResource AccentBrightBrush}"/>
@@ -155,7 +156,7 @@
                             IsEnabled="{Binding CanTriggerRefresh}"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Margin="0,0,8,0"/>
-                    <Button Content="+ Add Transaction"
+                    <Button Content="{loc:Translate Investments_AddTransaction}"
                             Command="{Binding AddTransactionCommand}"
                             Style="{StaticResource PrimaryButtonStyle}"/>
                 </StackPanel>
@@ -164,7 +165,7 @@
             <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,14">
                 <Border Style="{StaticResource KpiCardStyle}">
                     <StackPanel>
-                        <TextBlock Text="TOTAL PORTFOLIO VALUE"
+                        <TextBlock Text="{loc:Translate Investments_TotalPortfolioValue}"
                                    FontSize="10"
                                    Foreground="#8E8E8E"/>
                         <TextBlock Text="{Binding TotalPortfolioValuePln, StringFormat='{}{0:N2} zł'}"
@@ -172,15 +173,18 @@
                                    FontSize="19"
                                    Foreground="#FFFFFF"
                                    Margin="0,6,0,4"/>
-                        <TextBlock Text="{Binding HoldingsMarketValuePln, StringFormat='Holdings: {0:N2} zł'}"
-                                   FontSize="11"
-                                   Foreground="#9E9E9E"/>
+                        <TextBlock FontSize="11"
+                                   Foreground="#9E9E9E">
+                            <Run Text="{loc:Translate Investments_HoldingsPrefix}"/>
+                            <Run Text=" "/>
+                            <Run Text="{Binding HoldingsMarketValuePln, StringFormat='{}{0:N2} zł'}"/>
+                        </TextBlock>
                     </StackPanel>
                 </Border>
 
                 <Border Style="{StaticResource KpiCardStyle}">
                     <StackPanel>
-                        <TextBlock Text="INVESTED CAPITAL (COST BASIS)"
+                        <TextBlock Text="{loc:Translate Investments_InvestedCapital}"
                                    FontSize="10"
                                    Foreground="#8E8E8E"/>
                         <TextBlock Text="{Binding CostBasisPln, StringFormat='{}{0:N2} zł'}"
@@ -188,15 +192,18 @@
                                    FontSize="19"
                                    Foreground="{StaticResource TextPrimaryBrush}"
                                    Margin="0,6,0,4"/>
-                        <TextBlock Text="{Binding NetDepositedCapitalPln, StringFormat='Net deposits: {0:N2} zł'}"
-                                   FontSize="11"
-                                   Foreground="#9E9E9E"/>
+                        <TextBlock FontSize="11"
+                                   Foreground="#9E9E9E">
+                            <Run Text="{loc:Translate Investments_NetDepositsPrefix}"/>
+                            <Run Text=" "/>
+                            <Run Text="{Binding NetDepositedCapitalPln, StringFormat='{}{0:N2} zł'}"/>
+                        </TextBlock>
                     </StackPanel>
                 </Border>
 
                 <Border Style="{StaticResource KpiCardStyle}">
                     <StackPanel>
-                        <TextBlock Text="TOTAL PROFIT / LOSS"
+                        <TextBlock Text="{loc:Translate Investments_TotalProfitLoss}"
                                    FontSize="10"
                                    Foreground="#8E8E8E"/>
                         <WrapPanel Margin="0,6,0,4">
@@ -212,8 +219,7 @@
                                        Style="{StaticResource ProfitLossTextStyle}"/>
                         </WrapPanel>
                         <WrapPanel>
-                            <TextBlock Text="{Binding UnrealizedProfitLossPln, StringFormat='Unreal: {0:+#,##0;-#,##0;0} zł'}"
-                                       FontSize="10"
+                            <TextBlock FontSize="10"
                                        Margin="0,0,8,0">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
@@ -225,9 +231,11 @@
                                         </Style.Triggers>
                                     </Style>
                                 </TextBlock.Style>
+                                <Run Text="{loc:Translate Investments_UnrealizedPrefix}"/>
+                                <Run Text=" "/>
+                                <Run Text="{Binding UnrealizedProfitLossPln, StringFormat='{}{0:+#,##0;-#,##0;0} zł'}"/>
                             </TextBlock>
-                            <TextBlock Text="{Binding RealizedProfitLossPln, StringFormat='Real: {0:+#,##0;-#,##0;0} zł'}"
-                                       FontSize="10"
+                            <TextBlock FontSize="10"
                                        Margin="0,0,8,0">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
@@ -239,17 +247,23 @@
                                         </Style.Triggers>
                                     </Style>
                                 </TextBlock.Style>
+                                <Run Text="{loc:Translate Investments_RealizedPrefix}"/>
+                                <Run Text=" "/>
+                                <Run Text="{Binding RealizedProfitLossPln, StringFormat='{}{0:+#,##0;-#,##0;0} zł'}"/>
                             </TextBlock>
-                            <TextBlock Text="{Binding TotalDividendsAndInterestPln, StringFormat='Div/Int: {0:N0} zł'}"
-                                       FontSize="10"
-                                       Foreground="#9E9E9E"/>
+                            <TextBlock FontSize="10"
+                                       Foreground="#9E9E9E">
+                                <Run Text="{loc:Translate Investments_DivIntPrefix}"/>
+                                <Run Text=" "/>
+                                <Run Text="{Binding TotalDividendsAndInterestPln, StringFormat='{}{0:N0} zł'}"/>
+                            </TextBlock>
                         </WrapPanel>
                     </StackPanel>
                 </Border>
 
                 <Border Style="{StaticResource KpiCardStyle}">
                     <StackPanel>
-                        <TextBlock Text="AVAILABLE INVESTMENT CASH"
+                        <TextBlock Text="{loc:Translate Investments_AvailableCash}"
                                    FontSize="10"
                                    Foreground="#8E8E8E"/>
                         <TextBlock Text="{Binding AvailableCashPln, StringFormat='{}{0:N2} zł'}"
@@ -270,11 +284,11 @@
                         <TextBlock FontSize="11">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="Text" Value="Uninvested brokerage cash"/>
+                                    <Setter Property="Text" Value="{loc:Translate Investments_UninvestedCash}"/>
                                     <Setter Property="Foreground" Value="#9E9E9E"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsCashNegative}" Value="True">
-                                            <Setter Property="Text" Value="Log a Deposit to reconcile cash"/>
+                                            <Setter Property="Text" Value="{loc:Translate Investments_ReconcileCash}"/>
                                             <Setter Property="Foreground" Value="#E57373"/>
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -304,14 +318,14 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <TextBlock Text="CAPITAL ALLOCATION"
+                        <TextBlock Text="{loc:Translate Investments_CapitalAllocation}"
                                    FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                    FontSize="13"
                                    Foreground="{StaticResource TextPrimaryBrush}"
                                    VerticalAlignment="Center"/>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <Button Content="Asset Class"
+                            <Button Content="{loc:Translate Investments_GroupAssetClass}"
                                     Command="{Binding SetAllocationGroupingCommand}"
                                     CommandParameter="{x:Static vm:AllocationGroupingMode.AssetClass}"
                                     Margin="0,0,6,0">
@@ -328,7 +342,7 @@
                                 </Button.Style>
                             </Button>
 
-                            <Button Content="Ticker"
+                            <Button Content="{loc:Translate Investments_GroupTicker}"
                                     Command="{Binding SetAllocationGroupingCommand}"
                                     CommandParameter="{x:Static vm:AllocationGroupingMode.Ticker}"
                                     Margin="0,0,6,0">
@@ -345,7 +359,7 @@
                                 </Button.Style>
                             </Button>
 
-                            <Button Content="Currency"
+                            <Button Content="{loc:Translate Investments_GroupCurrency}"
                                     Command="{Binding SetAllocationGroupingCommand}"
                                     CommandParameter="{x:Static vm:AllocationGroupingMode.Currency}">
                                 <Button.Style>
@@ -425,7 +439,7 @@
                     </Grid>
 
                     <TextBlock Grid.Row="1"
-                               Text="Add a Deposit or Buy transaction to visualize your capital allocation."
+                               Text="{loc:Translate Investments_EmptyAllocation}"
                                Foreground="#808080"
                                FontSize="13"
                                HorizontalAlignment="Center"
@@ -435,7 +449,7 @@
             </Border>
 
             <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="5,0,5,10">
-                <Button Content="Holdings (Positions)"
+                <Button Content="{loc:Translate Investments_TabHoldings}"
                         Command="{Binding SelectHoldingsTabCommand}"
                         Margin="0,0,8,0">
                     <Button.Style>
@@ -451,7 +465,7 @@
                     </Button.Style>
                 </Button>
 
-                <Button Content="Transaction History (Ledger)"
+                <Button Content="{loc:Translate Investments_TabLedger}"
                         Command="{Binding SelectLedgerTabCommand}">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}">
@@ -482,7 +496,7 @@
                                   CellStyle="{StaticResource DarkCellStyle}"
                                   Visibility="{Binding HasHoldings, Converter={StaticResource BoolToVis}}">
                             <DataGrid.Columns>
-                                <DataGridTemplateColumn Header="ASSET" Width="1.2*">
+                                <DataGridTemplateColumn Header="{loc:Translate Investments_ColAsset}" Width="1.2*">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel>
@@ -491,16 +505,27 @@
                                                            FontSize="13"
                                                            Foreground="#FFFFFF"/>
                                                 <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                    <TextBlock Text="{Binding AssetClass}"
-                                                               FontSize="10"
+                                                    <TextBlock FontSize="10"
                                                                Foreground="#81C784"
-                                                               Margin="0,0,6,0"/>
+                                                               Margin="0,0,6,0">
+                                                        <TextBlock.Text>
+                                                            <MultiBinding Converter="{StaticResource LocalizedValue}">
+                                                                <Binding Path="AssetClass"/>
+                                                                <Binding Path="CurrentLanguage" Source="{x:Static loc:LocalizationService.Current}"/>
+                                                            </MultiBinding>
+                                                        </TextBlock.Text>
+                                                    </TextBlock>
                                                     <TextBlock Text="{Binding Currency}"
                                                                FontSize="10"
                                                                Foreground="{StaticResource TextMutedBrush}"
                                                                Margin="0,0,6,0"/>
-                                                    <TextBlock Text="{Binding PriceSource}"
-                                                               FontSize="10">
+                                                    <TextBlock FontSize="10">
+                                                        <TextBlock.Text>
+                                                            <MultiBinding Converter="{StaticResource LocalizedValue}">
+                                                                <Binding Path="PriceSource"/>
+                                                                <Binding Path="CurrentLanguage" Source="{x:Static loc:LocalizationService.Current}"/>
+                                                            </MultiBinding>
+                                                        </TextBlock.Text>
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
                                                                 <Setter Property="Foreground" Value="#7F8C8D"/>
@@ -521,27 +546,33 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
 
-                                <DataGridTextColumn Header="QUANTITY"
+                                <DataGridTextColumn Header="{loc:Translate Investments_ColQuantity}"
                                                     Width="0.9*"
                                                     Binding="{Binding Quantity, StringFormat='{}{0:0.######}'}"/>
 
-                                <DataGridTemplateColumn Header="AVG BUY / CURRENT" Width="1.3*">
+                                <DataGridTemplateColumn Header="{loc:Translate Investments_ColAvgBuyCurrent}" Width="1.3*">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel>
-                                                <TextBlock Text="{Binding AverageBuyPricePln, StringFormat='Avg: {0:N2} zł'}"
-                                                           FontSize="11"
-                                                           Foreground="{StaticResource TextSecondaryBrush}"/>
-                                                <TextBlock Text="{Binding CurrentPricePln, StringFormat='Now: {0:N2} zł'}"
-                                                           FontSize="12"
+                                                <TextBlock FontSize="11"
+                                                           Foreground="{StaticResource TextSecondaryBrush}">
+                                                    <Run Text="{loc:Translate Investments_AvgPrefix}"/>
+                                                    <Run Text=" "/>
+                                                    <Run Text="{Binding AverageBuyPricePln, StringFormat='{}{0:N2} zł'}"/>
+                                                </TextBlock>
+                                                <TextBlock FontSize="12"
                                                            Foreground="#FFFFFF"
-                                                           Margin="0,2,0,0"/>
+                                                           Margin="0,2,0,0">
+                                                    <Run Text="{loc:Translate Investments_NowPrefix}"/>
+                                                    <Run Text=" "/>
+                                                    <Run Text="{Binding CurrentPricePln, StringFormat='{}{0:N2} zł'}"/>
+                                                </TextBlock>
                                             </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
 
-                                <DataGridTemplateColumn Header="MARKET VALUE / WEIGHT" Width="1.3*">
+                                <DataGridTemplateColumn Header="{loc:Translate Investments_ColMarketValueWeight}" Width="1.3*">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel>
@@ -558,7 +589,7 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
 
-                                <DataGridTemplateColumn Header="POSITION P/L" Width="1.3*">
+                                <DataGridTemplateColumn Header="{loc:Translate Investments_ColPositionPL}" Width="1.3*">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel>
@@ -575,10 +606,10 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
 
-                                <DataGridTemplateColumn Header="PRICE" Width="Auto">
+                                <DataGridTemplateColumn Header="{loc:Translate Investments_ColPrice}" Width="Auto">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <Button Content="Set Price"
+                                            <Button Content="{loc:Translate Investments_SetPrice}"
                                                     Style="{StaticResource RowActionButtonStyle}"
                                                     Background="{StaticResource AccentDarkBrush}"
                                                     Foreground="#FFFFFF"
@@ -590,7 +621,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <TextBlock Text="No open holdings yet. Click '+ Add Transaction' to record a Buy or Deposit."
+                        <TextBlock Text="{loc:Translate Investments_EmptyHoldings}"
                                    Foreground="#808080"
                                    FontSize="13"
                                    Margin="0,24"
@@ -615,18 +646,31 @@
                             </Grid.ColumnDefinitions>
 
                             <ComboBox Grid.Column="0"
-                                      Width="150"
+                                      Width="160"
                                       ItemsSource="{Binding LedgerTypeFilters}"
                                       SelectedItem="{Binding SelectedLedgerFilter}"
-                                      Style="{StaticResource DarkComboBoxStyle}"/>
+                                      Style="{StaticResource DarkComboBoxStyle}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock>
+                                            <TextBlock.Text>
+                                                <MultiBinding Converter="{StaticResource LocalizedValue}">
+                                                    <Binding/>
+                                                    <Binding Path="CurrentLanguage" Source="{x:Static loc:LocalizationService.Current}"/>
+                                                </MultiBinding>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
 
                             <Grid Grid.Column="2">
                                 <TextBox x:Name="LedgerSearchBox"
                                          Text="{Binding LedgerSearchQuery, UpdateSourceTrigger=PropertyChanged}"
                                          Style="{StaticResource DarkTextBoxStyle}"
                                          Background="{StaticResource AppBgBrush}"
-                                         ToolTip="Filter by ticker, currency, or note"/>
-                                <TextBlock Text="Search ticker, currency, notes..."
+                                         ToolTip="{loc:Translate Investments_LedgerSearchToolTip}"/>
+                                <TextBlock Text="{loc:Translate Investments_LedgerSearchPlaceholder}"
                                            IsHitTestVisible="False"
                                            VerticalAlignment="Center"
                                            Margin="12,0,10,0"
@@ -653,30 +697,48 @@
                                   CellStyle="{StaticResource DarkCellStyle}"
                                   Visibility="{Binding HasTransactions, Converter={StaticResource BoolToVis}}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="DATE"
+                                <DataGridTextColumn Header="{loc:Translate Investments_ColDate}"
                                                     Width="96"
                                                     Binding="{Binding Date, StringFormat='{}{0:yyyy-MM-dd}'}"/>
-                                <DataGridTextColumn Header="TYPE"
-                                                    Width="88"
-                                                    Binding="{Binding Type}"/>
-                                <DataGridTemplateColumn Header="ASSET" Width="1*">
+                                <DataGridTemplateColumn Header="{loc:Translate Investments_ColType}"
+                                                        Width="96">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock VerticalAlignment="Center">
+                                                <TextBlock.Text>
+                                                    <MultiBinding Converter="{StaticResource LocalizedValue}">
+                                                        <Binding Path="Type"/>
+                                                        <Binding Path="CurrentLanguage" Source="{x:Static loc:LocalizationService.Current}"/>
+                                                    </MultiBinding>
+                                                </TextBlock.Text>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="{loc:Translate Investments_ColAsset}" Width="1*">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Ticker}"
                                                            FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                                            Foreground="#FFFFFF"/>
-                                                <TextBlock Text="{Binding AssetClass}"
-                                                           FontSize="10"
-                                                           Foreground="{StaticResource TextMutedBrush}"/>
+                                                <TextBlock FontSize="10"
+                                                           Foreground="{StaticResource TextMutedBrush}">
+                                                    <TextBlock.Text>
+                                                        <MultiBinding Converter="{StaticResource LocalizedValue}">
+                                                            <Binding Path="AssetClass"/>
+                                                            <Binding Path="CurrentLanguage" Source="{x:Static loc:LocalizationService.Current}"/>
+                                                        </MultiBinding>
+                                                    </TextBlock.Text>
+                                                </TextBlock>
                                             </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="QTY"
+                                <DataGridTextColumn Header="{loc:Translate Investments_ColQty}"
                                                     Width="0.8*"
                                                     Binding="{Binding Quantity, StringFormat='{}{0:0.######}'}"/>
-                                <DataGridTemplateColumn Header="PRICE / FX" Width="1.1*">
+                                <DataGridTemplateColumn Header="{loc:Translate Investments_ColPriceFx}" Width="1.1*">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel>
@@ -685,42 +747,51 @@
                                                     <Run Text=" "/>
                                                     <Run Text="{Binding Currency}"/>
                                                 </TextBlock>
-                                                <TextBlock Text="{Binding ExchangeRateToPln, StringFormat='FX: {0:N4}'}"
-                                                           FontSize="10"
-                                                           Foreground="{StaticResource TextMutedBrush}"/>
+                                                <TextBlock FontSize="10"
+                                                           Foreground="{StaticResource TextMutedBrush}">
+                                                    <Run Text="{loc:Translate Investments_FxPrefix}"/>
+                                                    <Run Text=" "/>
+                                                    <Run Text="{Binding ExchangeRateToPln, StringFormat='{}{0:N4}'}"/>
+                                                </TextBlock>
                                             </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="FEE / TAX" Width="0.9*">
+                                <DataGridTemplateColumn Header="{loc:Translate Investments_ColFeeTax}" Width="0.9*">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel>
-                                                <TextBlock Text="{Binding Fee, StringFormat='Fee: {0:N2}'}"
-                                                           FontSize="11"
-                                                           Foreground="{StaticResource TextSecondaryBrush}"/>
-                                                <TextBlock Text="{Binding Tax, StringFormat='Tax: {0:N2}'}"
-                                                           FontSize="10"
-                                                           Foreground="{StaticResource TextMutedBrush}"/>
+                                                <TextBlock FontSize="11"
+                                                           Foreground="{StaticResource TextSecondaryBrush}">
+                                                    <Run Text="{loc:Translate Investments_FeePrefix}"/>
+                                                    <Run Text=" "/>
+                                                    <Run Text="{Binding Fee, StringFormat='{}{0:N2}'}"/>
+                                                </TextBlock>
+                                                <TextBlock FontSize="10"
+                                                           Foreground="{StaticResource TextMutedBrush}">
+                                                    <Run Text="{loc:Translate Investments_TaxPrefix}"/>
+                                                    <Run Text=" "/>
+                                                    <Run Text="{Binding Tax, StringFormat='{}{0:N2}'}"/>
+                                                </TextBlock>
                                             </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="TOTAL (PLN)"
+                                <DataGridTextColumn Header="{loc:Translate Investments_ColTotalPln}"
                                                     Width="1*"
                                                     Binding="{Binding TotalPln, StringFormat='{}{0:N2} zł'}"/>
-                                <DataGridTemplateColumn Header="ACTIONS" Width="Auto">
+                                <DataGridTemplateColumn Header="{loc:Translate Investments_ColActions}" Width="Auto">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal">
-                                                <Button Content="Edit"
+                                                <Button Content="{loc:Translate Investments_Edit}"
                                                         Style="{StaticResource RowActionButtonStyle}"
                                                         Background="#303030"
                                                         Foreground="{StaticResource TextPrimaryBrush}"
                                                         Margin="0,0,6,0"
                                                         Command="{Binding DataContext.EditTransactionCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                                         CommandParameter="{Binding}"/>
-                                                <Button Content="Delete"
+                                                <Button Content="{loc:Translate Investments_Delete}"
                                                         Style="{StaticResource RowActionButtonStyle}"
                                                         Background="{StaticResource DangerBgBrush}"
                                                         Foreground="{StaticResource DangerTextBrush}"
@@ -733,7 +804,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <TextBlock Text="No transactions match the current filter."
+                        <TextBlock Text="{loc:Translate Investments_EmptyLedger}"
                                    Foreground="#808080"
                                    FontSize="13"
                                    Margin="0,24"

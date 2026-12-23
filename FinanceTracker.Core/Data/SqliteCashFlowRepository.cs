@@ -33,6 +33,19 @@ public sealed class SqliteCashFlowRepository : ICashFlowRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<CashFlowItem>> GetAllAsync(CancellationToken cancellationToken = default)
+    {
+        await using var db = _contextFactory();
+        return await db.CashFlowItems
+            .AsNoTracking()
+            .OrderBy(i => i.Year)
+            .ThenBy(i => i.Month)
+            .ThenBy(i => i.Kind)
+            .ThenBy(i => i.SortOrder)
+            .ThenBy(i => i.Id)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task SaveMonthAsync(
         CashFlowKind kind,
         int year,

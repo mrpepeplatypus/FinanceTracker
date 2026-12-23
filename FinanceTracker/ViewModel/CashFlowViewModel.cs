@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FinanceTracker.Core.Data;
 using FinanceTracker.Core.Domain;
+using FinanceTracker.Localization;
 using FinanceTracker.Model;
 using FinanceTracker.Services;
 using LiveChartsCore;
@@ -31,18 +32,22 @@ public abstract partial class CashFlowViewModel : ObservableObject
 
     private readonly ICashFlowRepository _repository;
     private readonly IDialogService _dialogService;
+    private readonly ILocalizationService _localization;
     private readonly CashFlowKind _kind;
-    private readonly string _defaultCategoryName;
-    private readonly string[] _seedCategoryNames;
+    private readonly string _headerTitleKey;
+    private readonly string _totalLabelKey;
+    private readonly string _valueToolTipKey;
+    private readonly string _defaultCategoryNameKey;
+    private readonly string[] _seedCategoryNameKeys;
 
     private DateTime _selectedMonth;
     private bool _hasLoadedOnce;
 
     public ObservableCollection<CashFlowEntryModel> Items { get; } = new();
 
-    public string HeaderTitle { get; }
-    public string TotalLabel { get; }
-    public string ValueToolTip { get; }
+    public string HeaderTitle => _localization.GetString(_headerTitleKey);
+    public string TotalLabel => _localization.GetString(_totalLabelKey);
+    public string ValueToolTip => _localization.GetString(_valueToolTipKey);
     public string AccentColorHex { get; }
     public string ValueColorHex { get; }
 
@@ -62,7 +67,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
     private string _statusMessage = string.Empty;
 
     public string SelectedMonthDisplay =>
-        _selectedMonth.ToString("MMMM", CultureInfo.InvariantCulture).ToUpperInvariant();
+        _localization.GetMonthName(_selectedMonth.Month).ToUpper(_localization.CurrentCulture);
 
     public string SelectedYearDisplay =>
         _selectedMonth.Year.ToString(CultureInfo.InvariantCulture);
@@ -71,27 +76,39 @@ public abstract partial class CashFlowViewModel : ObservableObject
         ICashFlowRepository repository,
         IDialogService dialogService,
         CashFlowKind kind,
-        string headerTitle,
-        string totalLabel,
-        string valueToolTip,
+        string headerTitleKey,
+        string totalLabelKey,
+        string valueToolTipKey,
         string accentColorHex,
         string valueColorHex,
-        string defaultCategoryName,
-        string[] seedCategoryNames)
+        string defaultCategoryNameKey,
+        string[] seedCategoryNameKeys,
+        ILocalizationService? localization = null)
     {
         _repository = repository;
         _dialogService = dialogService;
+        _localization = localization ?? LocalizationService.Current;
         _kind = kind;
-        HeaderTitle = headerTitle;
-        TotalLabel = totalLabel;
-        ValueToolTip = valueToolTip;
+        _headerTitleKey = headerTitleKey;
+        _totalLabelKey = totalLabelKey;
+        _valueToolTipKey = valueToolTipKey;
         AccentColorHex = accentColorHex;
         ValueColorHex = valueColorHex;
-        _defaultCategoryName = defaultCategoryName;
-        _seedCategoryNames = seedCategoryNames;
+        _defaultCategoryNameKey = defaultCategoryNameKey;
+        _seedCategoryNameKeys = seedCategoryNameKeys;
 
         var today = DateTime.Today;
         _selectedMonth = new DateTime(today.Year, today.Month, 1);
+
+        _localization.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(HeaderTitle));
+        OnPropertyChanged(nameof(TotalLabel));
+        OnPropertyChanged(nameof(ValueToolTip));
+        OnPropertyChanged(nameof(SelectedMonthDisplay));
     }
 
     [RelayCommand]
@@ -124,10 +141,10 @@ public abstract partial class CashFlowViewModel : ObservableObject
 
             if (stored.Count == 0 && !_hasLoadedOnce && !await _repository.HasAnyItemsAsync())
             {
-                for (int i = 0; i < _seedCategoryNames.Length; i++)
+                for (int i = 0; i < _seedCategoryNameKeys.Length; i++)
                 {
                     loadedItems.Add(new CashFlowEntryModel(
-                        _seedCategoryNames[i],
+                        _localization.GetString(_seedCategoryNameKeys[i]),
                         0m,
                         null,
                         ColorPalette[i % ColorPalette.Length]));
@@ -174,7 +191,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Failed to load data: {ex.Message}";
+            StatusMessage = _localization.Format(LocalizationKeys.CashFlowLoadError, ex.Message);
         }
         finally
         {
@@ -199,7 +216,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
     {
         var used = Items.Select(i => i.ColorHex).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var entry = new CashFlowEntryModel(
-            _defaultCategoryName,
+            _localization.GetString(_defaultCategoryNameKey),
             0m,
             null,
             PickNextColor(used, Items.Count));
@@ -242,8 +259,17 @@ public abstract partial class CashFlowViewModel : ObservableObject
             return;
         }
 
-        string displayName = string.IsNullOrWhiteSpace(item.Name) ? _defaultCategoryName : item.Name.Trim();
-        if (!_dialogService.Confirm("Remove Category", $"Remove \"{displayName}\" ({item.Value:N2} zł) from {SelectedMonthDisplay} {SelectedYearDisplay}?"))
+        string defaultCategoryName = _localization.GetString(_defaultCategoryNameKey);
+        string displayName = string.IsNullOrWhiteSpace(item.Name) ? defaultCategoryName : item.Name.Trim();
+        string confirmTitle = _localization.GetString(LocalizationKeys.CashFlowRemoveConfirmTitle);
+        string confirmMessage = _localization.Format(
+            LocalizationKeys.CashFlowRemoveConfirmMessage,
+            displayName,
+            item.Value,
+            SelectedMonthDisplay,
+            SelectedYearDisplay);
+
+        if (!_dialogService.Confirm(confirmTitle, confirmMessage))
         {
             return;
         }
@@ -290,7 +316,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Failed to save changes: {ex.Message}";
+            StatusMessage = _localization.Format(LocalizationKeys.CashFlowSaveError, ex.Message);
         }
     }
 
@@ -318,12 +344,13 @@ public abstract partial class CashFlowViewModel : ObservableObject
         var positiveItems = Items.Where(i => i.Value > 0m).ToList();
         HasChartData = positiveItems.Count > 0;
 
+        string defaultCategoryName = _localization.GetString(_defaultCategoryNameKey);
         var series = new List<ISeries>(positiveItems.Count);
         foreach (var item in positiveItems)
         {
             series.Add(new PieSeries<double>
             {
-                Name = string.IsNullOrWhiteSpace(item.Name) ? _defaultCategoryName : item.Name,
+                Name = string.IsNullOrWhiteSpace(item.Name) ? defaultCategoryName : item.Name,
                 Values = new[] { (double)item.Value },
                 InnerRadius = 56,
                 HoverPushout = 6,

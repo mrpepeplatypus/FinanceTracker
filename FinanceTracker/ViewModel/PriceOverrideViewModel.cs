@@ -1,11 +1,14 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FinanceTracker.Core.Domain;
+using FinanceTracker.Localization;
 
 namespace FinanceTracker.ViewModel;
 
 public partial class PriceOverrideViewModel : ObservableObject
 {
+    private readonly ILocalizationService _localization;
+
     public IReadOnlyList<string> AvailableCurrencies { get; } = new[] { "PLN", "EUR", "USD", "GBP", "CHF" };
 
     public bool CanClearOverride { get; }
@@ -32,8 +35,10 @@ public partial class PriceOverrideViewModel : ObservableObject
         string ticker,
         decimal currentPrice,
         string currency,
-        bool hasExistingOverride = false)
+        bool hasExistingOverride = false,
+        ILocalizationService? localization = null)
     {
+        _localization = localization ?? LocalizationService.Current;
         _ticker = ticker.Trim().ToUpperInvariant();
         _priceText = DecimalInputParser.FormatEditable(currentPrice);
         _currency = string.IsNullOrWhiteSpace(currency) ? "PLN" : currency.Trim().ToUpperInvariant();
@@ -45,13 +50,13 @@ public partial class PriceOverrideViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(Ticker))
         {
-            ErrorMessage = "Ticker symbol is required.";
+            ErrorMessage = _localization.GetString(LocalizationKeys.PriceDialogErrorTickerRequired);
             return;
         }
 
         if (!DecimalInputParser.TryParse(PriceText, out decimal price) || price < 0m)
         {
-            ErrorMessage = "Price must be a non-negative number.";
+            ErrorMessage = _localization.GetString(LocalizationKeys.PriceDialogErrorPriceNonNegative);
             return;
         }
 

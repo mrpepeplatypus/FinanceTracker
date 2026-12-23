@@ -27,6 +27,8 @@
 
     <conv:BoolToVisibilityConverter x:Key="BoolToVis"/>
     <conv:BoolToVisibilityConverter x:Key="InverseBoolToVis" Invert="True"/>
+    <conv:LocalizedValueConverter x:Key="LocalizedValue"/>
+    <conv:LocalizedLastEditedConverter x:Key="LocalizedLastEdited"/>
 
     <Style x:Key="FieldLabelStyle" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>

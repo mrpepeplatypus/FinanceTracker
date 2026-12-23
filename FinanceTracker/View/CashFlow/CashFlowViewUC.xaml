@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:lvc2="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
+             xmlns:loc="clr-namespace:FinanceTracker.Localization"
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="900"
              FontFamily="{StaticResource JetBrainsMono}"
@@ -88,7 +89,7 @@
                         <Button Content="&lt;&lt;"
                                 Style="{StaticResource MonthNavButtonStyle}"
                                 Command="{Binding PreviousMonthCommand}"
-                                ToolTip="Previous month"/>
+                                ToolTip="{loc:Translate CashFlow_PreviousMonth}"/>
 
                         <TextBlock Text="{Binding SelectedMonthDisplay}"
                                    FontFamily="{StaticResource JetBrainsMonoSemiBold}"
@@ -102,7 +103,7 @@
                         <Button Content="&gt;&gt;"
                                 Style="{StaticResource MonthNavButtonStyle}"
                                 Command="{Binding NextMonthCommand}"
-                                ToolTip="Next month"/>
+                                ToolTip="{loc:Translate CashFlow_NextMonth}"/>
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal"
@@ -113,7 +114,7 @@
                                 FontSize="15"
                                 Padding="6,2"
                                 Command="{Binding PreviousYearCommand}"
-                                ToolTip="Previous year"/>
+                                ToolTip="{loc:Translate CashFlow_PreviousYear}"/>
 
                         <TextBlock Text="{Binding SelectedYearDisplay}"
                                    FontFamily="{StaticResource JetBrainsMonoSemiBold}"
@@ -128,7 +129,7 @@
                                 FontSize="15"
                                 Padding="6,2"
                                 Command="{Binding NextYearCommand}"
-                                ToolTip="Next year"/>
+                                ToolTip="{loc:Translate CashFlow_NextYear}"/>
                     </StackPanel>
                 </StackPanel>
 
@@ -203,7 +204,7 @@
                         </ScrollViewer>
                     </Grid>
 
-                    <TextBlock Text="Add an amount to any category below to visualize this month's breakdown."
+                    <TextBlock Text="{loc:Translate CashFlow_EmptyChart}"
                                Foreground="{StaticResource TextMutedBrush}"
                                FontSize="13"
                                HorizontalAlignment="Center"
@@ -226,7 +227,7 @@
                            VerticalAlignment="Center"/>
 
                 <Button Grid.Column="1"
-                        Content="+ Add Category"
+                        Content="{loc:Translate CashFlow_AddCategory}"
                         Command="{Binding AddCategoryCommand}"
                         Style="{StaticResource PrimaryButtonStyle}"
                         VerticalAlignment="Center"/>
@@ -309,11 +310,11 @@
                                              Background="{StaticResource AppBgBrush}"
                                              FontSize="13"
                                              Margin="0,0,8,0"
-                                             ToolTip="Enter amount to add and press Enter or click Add"
+                                             ToolTip="{loc:Translate CashFlow_AmountToolTip}"
                                              KeyDown="OnAmountKeyDown"/>
 
                                     <Button Grid.Column="4"
-                                            Content="Add"
+                                            Content="{loc:Translate CashFlow_AddButton}"
                                             Width="72"
                                             Style="{StaticResource RowActionButtonStyle}"
                                             Command="{Binding DataContext.AddValueCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
@@ -323,7 +324,7 @@
                                             Foreground="White"/>
 
                                     <Button Grid.Column="5"
-                                            Content="Undo"
+                                            Content="{loc:Translate CashFlow_UndoButton}"
                                             IsEnabled="{Binding CanUndo}"
                                             Style="{StaticResource RowActionButtonStyle}"
                                             Command="{Binding DataContext.UndoCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
@@ -331,17 +332,23 @@
                                             Margin="0,0,10,0"
                                             Background="#3A3A3A"
                                             Foreground="{StaticResource TextPrimaryBrush}"
-                                            ToolTip="Undo last added amount"/>
+                                            ToolTip="{loc:Translate CashFlow_UndoToolTip}"/>
 
                                     <TextBlock Grid.Column="6"
-                                               Text="{Binding LastEdited, StringFormat='{}{0:dd MMM yyyy, HH:mm}', TargetNullValue='Not edited'}"
                                                VerticalAlignment="Center"
                                                FontSize="11"
                                                Foreground="{StaticResource TextMutedBrush}"
-                                               Margin="0,0,8,0"/>
+                                               Margin="0,0,8,0">
+                                        <TextBlock.Text>
+                                            <MultiBinding Converter="{StaticResource LocalizedLastEdited}">
+                                                <Binding Path="LastEdited"/>
+                                                <Binding Path="CurrentLanguage" Source="{x:Static loc:LocalizationService.Current}"/>
+                                            </MultiBinding>
+                                        </TextBlock.Text>
+                                    </TextBlock>
 
                                     <Button Grid.Column="7"
-                                            Content="Remove"
+                                            Content="{loc:Translate CashFlow_RemoveButton}"
                                             Style="{StaticResource RowActionButtonStyle}"
                                             Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                             CommandParameter="{Binding}"

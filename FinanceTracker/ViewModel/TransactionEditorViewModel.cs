@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FinanceTracker.Core.Domain;
 using FinanceTracker.Core.Services;
+using FinanceTracker.Localization;
 
 namespace FinanceTracker.ViewModel;
 
@@ -15,10 +16,12 @@ public partial class TransactionEditorViewModel : ObservableObject
     private readonly Dictionary<string, decimal> _heldQuantities;
     private readonly IMarketDataService? _marketDataService;
     private readonly IFxRateService? _fxRateService;
+    private readonly ILocalizationService _localization;
     private CancellationTokenSource? _autoFxCts;
 
     public bool IsEditMode => _editingId > 0;
-    public string DialogTitle => IsEditMode ? "Edit Transaction" : "Add Transaction";
+    public string DialogTitle => _localization.GetString(
+        IsEditMode ? LocalizationKeys.TxDialogEditTitle : LocalizationKeys.TxDialogAddTitle);
 
     public IReadOnlyList<InvestmentTxType> AvailableTypes { get; } = Enum.GetValues<InvestmentTxType>();
     public IReadOnlyList<AssetClass> AvailableAssetClasses { get; } = Enum.GetValues<AssetClass>();
@@ -90,13 +93,15 @@ public partial class TransactionEditorViewModel : ObservableObject
     public bool HasFxRateService => _fxRateService is not null;
     public bool CanFetchQuote => HasMarketDataService && !IsFetchingMarketData;
     public bool CanFetchFxRate => HasFxRateService && IsForeignCurrency && !IsFetchingMarketData;
-    public string FetchButtonLabel => IsFetchingMarketData ? "..." : "Fetch";
+    public string FetchButtonLabel => IsFetchingMarketData
+        ? "..."
+        : _localization.GetString(LocalizationKeys.TxDialogFetchButton);
 
     public string PriceLabel => Type switch
     {
-        InvestmentTxType.Buy or InvestmentTxType.Sell => "Unit Price",
-        InvestmentTxType.Dividend or InvestmentTxType.Interest => "Gross Amount",
-        _ => "Amount"
+        InvestmentTxType.Buy or InvestmentTxType.Sell => _localization.GetString(LocalizationKeys.TxDialogPriceUnit),
+        InvestmentTxType.Dividend or InvestmentTxType.Interest => _localization.GetString(LocalizationKeys.TxDialogPriceGross),
+        _ => _localization.GetString(LocalizationKeys.TxDialogPriceAmount)
     };
 
     public InvestmentTransaction? Result { get; private set; }
@@ -108,11 +113,13 @@ public partial class TransactionEditorViewModel : ObservableObject
         IReadOnlyDictionary<string, decimal>? fxRates = null,
         IReadOnlyDictionary<string, decimal>? heldQuantities = null,
         IMarketDataService? marketDataService = null,
-        IFxRateService? fxRateService = null)
+        IFxRateService? fxRateService = null,
+        ILocalizationService? localization = null)
     {
         _original = existing;
         _marketDataService = marketDataService;
         _fxRateService = fxRateService;
+        _localization = localization ?? LocalizationService.Current;
         _fxRates = fxRates is not null
             ? new Dictionary<string, decimal>(fxRates, StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
@@ -207,7 +214,7 @@ public partial class TransactionEditorViewModel : ObservableObject
         string normalizedTicker = Ticker?.Trim().ToUpperInvariant() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(normalizedTicker))
         {
-            ErrorMessage = "Enter a ticker symbol first (e.g. SPYL.DE).";
+            ErrorMessage = _localization.GetString(LocalizationKeys.TxDialogErrorEnterTickerFirst);
             return;
         }
 
@@ -224,7 +231,7 @@ public partial class TransactionEditorViewModel : ObservableObject
             MarketQuote? quote = await _marketDataService.GetHistoricalCloseAsync(normalizedTicker, txDate);
             if (quote is null)
             {
-                ErrorMessage = $"No quote found for '{normalizedTicker}'. Verify the Yahoo Finance symbol (e.g. SPYL.DE, XTB.WA, AAPL).";
+                ErrorMessage = _localization.Format(LocalizationKeys.TxDialogErrorNoQuoteFound, normalizedTicker);
                 return;
             }
 
@@ -256,12 +263,12 @@ public partial class TransactionEditorViewModel : ObservableObject
             }
 
             FetchStatusMessage = fxRate is > 0m
-                ? $"Fetched {quote.Ticker}: {quote.Price:0.####} {quote.Currency} • NBP FX: {fxRate.Value:0.####} PLN"
-                : $"Fetched {quote.Ticker}: {quote.Price:0.####} {quote.Currency}";
+                ? _localization.Format(LocalizationKeys.TxDialogFetchedWithFx, quote.Ticker, quote.Price, quote.Currency, fxRate.Value)
+                : _localization.Format(LocalizationKeys.TxDialogFetchedWithoutFx, quote.Ticker, quote.Price, quote.Currency);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            ErrorMessage = "Could not reach Yahoo Finance. Check your internet connection or enter the price manually.";
+            ErrorMessage = _localization.GetString(LocalizationKeys.TxDialogErrorYahooUnreachable);
         }
         finally
         {
@@ -292,16 +299,16 @@ public partial class TransactionEditorViewModel : ObservableObject
             if (rate is > 0m)
             {
                 ExchangeRateText = DecimalInputParser.FormatEditable(rate.Value, "0.####");
-                FetchStatusMessage = $"NBP {normalizedCurrency}/PLN ({txDate:yyyy-MM-dd}): {rate.Value:0.####}";
+                FetchStatusMessage = _localization.Format(LocalizationKeys.TxDialogNbpFetched, normalizedCurrency, txDate, rate.Value);
             }
             else
             {
-                ErrorMessage = $"NBP rate for {normalizedCurrency} on {txDate:yyyy-MM-dd} was not found.";
+                ErrorMessage = _localization.Format(LocalizationKeys.TxDialogErrorNbpNotFound, normalizedCurrency, txDate);
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            ErrorMessage = "Could not reach NBP API. Check your internet connection or enter the FX rate manually.";
+            ErrorMessage = _localization.GetString(LocalizationKeys.TxDialogErrorNbpUnreachable);
         }
         finally
         {
@@ -332,7 +339,7 @@ public partial class TransactionEditorViewModel : ObservableObject
             if (rate is > 0m)
             {
                 ExchangeRateText = DecimalInputParser.FormatEditable(rate.Value, "0.####");
-                FetchStatusMessage = $"NBP {currency}/PLN ({txDate:yyyy-MM-dd}): {rate.Value:0.####}";
+                FetchStatusMessage = _localization.Format(LocalizationKeys.TxDialogNbpFetched, currency, txDate, rate.Value);
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
@@ -362,7 +369,7 @@ public partial class TransactionEditorViewModel : ObservableObject
     {
         if (!Date.HasValue)
         {
-            ErrorMessage = "Please select a valid transaction date.";
+            ErrorMessage = _localization.GetString(LocalizationKeys.TxDialogErrorInvalidDate);
             return;
         }
 
@@ -373,13 +380,13 @@ public partial class TransactionEditorViewModel : ObservableObject
         {
             if (string.IsNullOrWhiteSpace(normalizedTicker))
             {
-                ErrorMessage = "Ticker symbol is required for Buy/Sell transactions.";
+                ErrorMessage = _localization.GetString(LocalizationKeys.TxDialogErrorTickerRequired);
                 return;
             }
 
             if (!DecimalInputParser.TryParse(QuantityText, out quantity) || quantity <= 0m)
             {
-                ErrorMessage = "Quantity must be greater than zero.";
+                ErrorMessage = _localization.GetString(LocalizationKeys.TxDialogErrorQuantityPositive);
                 return;
             }
 
@@ -388,7 +395,7 @@ public partial class TransactionEditorViewModel : ObservableObject
                 decimal availableQty = ResolveAvailableQuantityForSell(normalizedTicker);
                 if (quantity > availableQty)
                 {
-                    ErrorMessage = $"Cannot sell {quantity:0.######} {normalizedTicker}; available quantity is {availableQty:0.######}.";
+                    ErrorMessage = _localization.Format(LocalizationKeys.TxDialogErrorOversell, quantity, normalizedTicker, availableQty);
                     return;
                 }
             }
@@ -398,13 +405,13 @@ public partial class TransactionEditorViewModel : ObservableObject
             unitPrice < 0m ||
             (Type is InvestmentTxType.Deposit or InvestmentTxType.Withdrawal or InvestmentTxType.Dividend or InvestmentTxType.Interest && unitPrice <= 0m))
         {
-            ErrorMessage = $"{PriceLabel} must be a valid positive number.";
+            ErrorMessage = _localization.Format(LocalizationKeys.TxDialogErrorPricePositive, PriceLabel);
             return;
         }
 
         if (!DecimalInputParser.TryParse(FeeText, out decimal fee, emptyAsZero: true) || fee < 0m)
         {
-            ErrorMessage = "Broker fee cannot be negative.";
+            ErrorMessage = _localization.GetString(LocalizationKeys.TxDialogErrorFeeNegative);
             return;
         }
 
@@ -413,7 +420,7 @@ public partial class TransactionEditorViewModel : ObservableObject
         {
             if (!DecimalInputParser.TryParse(TaxText, out tax, emptyAsZero: true) || tax < 0m)
             {
-                ErrorMessage = "Tax cannot be negative.";
+                ErrorMessage = _localization.GetString(LocalizationKeys.TxDialogErrorTaxNegative);
                 return;
             }
         }
@@ -427,7 +434,7 @@ public partial class TransactionEditorViewModel : ObservableObject
         {
             if (!DecimalInputParser.TryParse(ExchangeRateText, out effectiveFx) || effectiveFx <= 0m)
             {
-                ErrorMessage = $"Enter a positive FX rate to PLN for {normalizedCurrency}.";
+                ErrorMessage = _localization.Format(LocalizationKeys.TxDialogErrorFxPositive, normalizedCurrency);
                 return;
             }
         }

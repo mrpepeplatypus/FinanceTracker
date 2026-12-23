@@ -402,12 +402,14 @@ public sealed class ViewModelTests
 
         var cashFlowRepo = new SqliteCashFlowRepository(() => new InvestmentsDbContext(options));
         var investmentRepo = new SqliteInvestmentRepository(() => new InvestmentsDbContext(options));
+        var calculator = new PortfolioCalculator();
+        var analytics = new OverviewAnalyticsService(calculator);
         var dialog = new StubDialogService();
 
-        var dashboardVm = new DashboardViewModel();
+        var dashboardVm = new DashboardViewModel(cashFlowRepo, investmentRepo, analytics);
         var incomesVm = new IncomeListVM(cashFlowRepo, dialog);
         var spendingsVm = new SpendingsListVM(cashFlowRepo, dialog);
-        var investmentsVm = new InvestmentsViewModel(investmentRepo, new PortfolioCalculator(), dialog);
+        var investmentsVm = new InvestmentsViewModel(investmentRepo, calculator, dialog);
         var settingsVm = new SettingsViewModel();
 
         var vm = new MainWindowVM(dashboardVm, incomesVm, spendingsVm, investmentsVm, settingsVm);

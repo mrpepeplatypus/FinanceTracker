@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using FinanceTracker.Localization;
 using FinanceTracker.Model;
 using FinanceTracker.ViewModel;
 
@@ -27,7 +28,7 @@ public partial class CashFlowViewUC : UserControl
         }
         catch (Exception ex)
         {
-            vm.StatusMessage = $"Failed to load data: {ex.Message}";
+            vm.StatusMessage = LocalizationService.Current.Format(LocalizationKeys.CashFlowLoadError, ex.Message);
         }
     }
 

@@ -3,8 +3,843 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:lvc2="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
+             xmlns:domain="clr-namespace:FinanceTracker.Core.Domain;assembly=FinanceTracker.Core"
+             xmlns:loc="clr-namespace:FinanceTracker.Localization"
              mc:Ignorable="d"
-             d:DesignHeight="600" d:DesignWidth="900">
-    <Grid Background="{StaticResource AppBgBrush}"/>
-</UserControl>
+             d:DesignHeight="860" d:DesignWidth="1040"
+             FontFamily="{StaticResource JetBrainsMono}"
+             Loaded="OnLoaded">
+    <UserControl.Resources>
+        <Style x:Key="OverviewKpiCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="14,12"/>
+            <Setter Property="Margin" Value="5,0"/>
+        </Style>
 
+        <Style x:Key="OverviewSectionCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="16,14"/>
+        </Style>
+
+        <Style x:Key="InnerMetricTileStyle" TargetType="Border">
+            <Setter Property="Background" Value="#1E1E1E"/>
+            <Setter Property="BorderBrush" Value="#2E2E2E"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="Margin" Value="4,0"/>
+        </Style>
+
+        <Style x:Key="PeriodSegmentButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#1E1E1E"/>
+            <Setter Property="Foreground" Value="#B0B0B0"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="11,6"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2A2A2A"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="YearNavButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Padding" Value="7,2"/>
+            <Setter Property="FontFamily" Value="{StaticResource JetBrainsMonoSemiBold}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}"
+                                CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentHoverBgBrush}"/>
+                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="RankingBarStyle" TargetType="ProgressBar">
+            <Setter Property="Height" Value="4"/>
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="1"/>
+            <Setter Property="Background" Value="#2D2D2D"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid x:Name="TemplateRoot">
+                            <Border x:Name="PART_Track"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="2"/>
+                            <Border x:Name="PART_Indicator"
+                                    HorizontalAlignment="Left"
+                                    Background="{TemplateBinding Foreground}"
+                                    CornerRadius="2"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer Style="{StaticResource AppScrollViewerStyle}"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+        <Grid Background="{StaticResource AppBgBrush}" Margin="16,14,16,24">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="5,0,5,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="{loc:Translate Overview_Header}"
+                               FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                               FontSize="20"
+                               Foreground="{StaticResource AccentBrightBrush}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                        <TextBlock Text="{Binding PeriodRangeDisplay}"
+                                   FontSize="11"
+                                   Foreground="{StaticResource TextMutedBrush}"/>
+                        <TextBlock Text="{Binding StatusMessage}"
+                                   FontSize="11"
+                                   Foreground="{StaticResource DangerTextBrush}"
+                                   Margin="12,0,0,0"
+                                   Visibility="{Binding HasStatusMessage, Converter={StaticResource BoolToVis}}"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <WrapPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                    <Button Content="{loc:Translate Overview_PeriodMonth}"
+                            Command="{Binding SelectPeriodCommand}"
+                            CommandParameter="{x:Static domain:OverviewPeriod.Month}"
+                            Margin="0,0,6,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PeriodSegmentButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsMonthPeriodSelected}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
+                    <Button Content="{loc:Translate Overview_PeriodSixMonths}"
+                            Command="{Binding SelectPeriodCommand}"
+                            CommandParameter="{x:Static domain:OverviewPeriod.SixMonths}"
+                            Margin="0,0,6,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PeriodSegmentButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSixMonthsPeriodSelected}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
+                    <Button Content="{loc:Translate Overview_PeriodYtd}"
+                            Command="{Binding SelectPeriodCommand}"
+                            CommandParameter="{x:Static domain:OverviewPeriod.YearToDate}"
+                            Margin="0,0,6,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PeriodSegmentButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsYtdPeriodSelected}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
+                    <Button Content="{loc:Translate Overview_PeriodOneYear}"
+                            Command="{Binding SelectPeriodCommand}"
+                            CommandParameter="{x:Static domain:OverviewPeriod.OneYear}"
+                            Margin="0,0,6,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PeriodSegmentButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsOneYearPeriodSelected}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
+                    <Button Content="{loc:Translate Overview_PeriodAllTime}"
+                            Command="{Binding SelectPeriodCommand}"
+                            CommandParameter="{x:Static domain:OverviewPeriod.AllTime}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PeriodSegmentButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsAllTimePeriodSelected}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </WrapPanel>
+            </Grid>
+
+            <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,14">
+                <Border Style="{StaticResource OverviewKpiCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Translate Overview_NetBalance}"
+                                   FontSize="10"
+                                   Foreground="#8E8E8E"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding NetBalancePln, StringFormat='{}{0:+#,##0.00;-#,##0.00;0.00} zł'}"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="19"
+                                   Margin="0,6,0,4">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsBalancePositive}" Value="False">
+                                            <Setter Property="Foreground" Value="{StaticResource LossBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding NetBalanceSubtext}"
+                                   FontSize="11"
+                                   Foreground="#9E9E9E"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource OverviewKpiCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Translate Overview_TotalIncomes}"
+                                   FontSize="10"
+                                   Foreground="#8E8E8E"/>
+                        <TextBlock Text="{Binding TotalIncomePln, StringFormat='{}{0:N2} zł'}"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="19"
+                                   Foreground="{StaticResource AccentBrush}"
+                                   Margin="0,6,0,4"/>
+                        <TextBlock Text="{Binding IncomeSubtext}"
+                                   FontSize="11"
+                                   Foreground="#9E9E9E"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource OverviewKpiCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Translate Overview_TotalSpendings}"
+                                   FontSize="10"
+                                   Foreground="#8E8E8E"/>
+                        <TextBlock Text="{Binding TotalSpendingPln, StringFormat='{}{0:N2} zł'}"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="19"
+                                   Foreground="{StaticResource LossBrush}"
+                                   Margin="0,6,0,4"/>
+                        <TextBlock Text="{Binding SpendingSubtext}"
+                                   FontSize="11"
+                                   Foreground="#9E9E9E"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource OverviewKpiCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Translate Overview_InvestmentsWallet}"
+                                   FontSize="10"
+                                   Foreground="#8E8E8E"/>
+                        <TextBlock Text="{Binding CurrentPortfolioValuePln, StringFormat='{}{0:N2} zł'}"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="19"
+                                   Foreground="#FFFFFF"
+                                   Margin="0,6,0,4"/>
+                        <TextBlock Text="{Binding InvestmentsKpiSubtext}"
+                                   FontSize="11"
+                                   TextTrimming="CharacterEllipsis">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="#81C784"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsInvestmentsKpiPositive}" Value="False">
+                                            <Setter Property="Foreground" Value="#E57373"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding HasInvestments}" Value="False">
+                                            <Setter Property="Foreground" Value="#9E9E9E"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <Border Grid.Row="2"
+                    Style="{StaticResource OverviewSectionCardStyle}"
+                    Margin="5,0,5,14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="260"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{loc:Translate Overview_MonthlyChartTitle}"
+                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                       FontSize="13"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       VerticalAlignment="Center"/>
+
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
+                                <Border Width="10" Height="10" CornerRadius="2"
+                                        Background="{StaticResource AccentBrush}"
+                                        VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock Text="{loc:Translate Overview_LegendIncomes}"
+                                           FontSize="11"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,14,0"/>
+                                <Border Width="10" Height="10" CornerRadius="2"
+                                        Background="{StaticResource LossBrush}"
+                                        VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock Text="{loc:Translate Overview_LegendSpendings}"
+                                           FontSize="11"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Background="#1E1E1E"
+                                    BorderBrush="#2E2E2E"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="10,4"
+                                    Margin="0,0,12,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock FontSize="11">
+                                    <Run Text="{loc:Translate Overview_ChartYearNetPrefix}" Foreground="#8E8E8E"/>
+                                    <Run Text=" "/>
+                                    <Run Text="{Binding ChartYearNetBalancePln, StringFormat='{}{0:+#,##0.00;-#,##0.00;0.00} zł'}">
+                                        <Run.Style>
+                                            <Style TargetType="Run">
+                                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsChartYearBalancePositive}" Value="False">
+                                                        <Setter Property="Foreground" Value="{StaticResource LossBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Run.Style>
+                                    </Run>
+                                </TextBlock>
+                            </Border>
+
+                            <Button Content="&lt;&lt;"
+                                    Style="{StaticResource YearNavButtonStyle}"
+                                    Command="{Binding PreviousChartYearCommand}"
+                                    ToolTip="{loc:Translate CashFlow_PreviousYear}"/>
+                            <TextBlock Text="{Binding SelectedChartYear}"
+                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                       FontSize="14"
+                                       Foreground="#FFFFFF"
+                                       VerticalAlignment="Center"
+                                       Margin="8,0"/>
+                            <Button Content="&gt;&gt;"
+                                    Style="{StaticResource YearNavButtonStyle}"
+                                    Command="{Binding NextChartYearCommand}"
+                                    ToolTip="{loc:Translate CashFlow_NextYear}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <lvc2:CartesianChart Grid.Row="1"
+                                         Series="{Binding MonthlyCashFlowSeries}"
+                                         XAxes="{Binding MonthlyXAxes}"
+                                         YAxes="{Binding MonthlyYAxes}"
+                                         TooltipBackgroundPaint="{Binding ChartTooltipBackground}"
+                                         TooltipTextPaint="{Binding ChartTooltipText}"
+                                         LegendPosition="Hidden"
+                                         Background="Transparent"
+                                         Visibility="{Binding HasMonthlyChartData, Converter={StaticResource BoolToVis}}"/>
+
+                    <TextBlock Grid.Row="1"
+                               Text="{loc:Translate Overview_ChartEmpty}"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               FontSize="13"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Visibility="{Binding HasMonthlyChartData, Converter={StaticResource InverseBoolToVis}}"/>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="3" Margin="5,0,5,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource OverviewSectionCardStyle}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="{loc:Translate Overview_TopSpendingsTitle}"
+                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                       FontSize="13"
+                                       Foreground="{StaticResource LossBrush}"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding TotalSpendingPln, StringFormat='{}{0:N2} zł'}"
+                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                       FontSize="12"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"/>
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding TopSpendings}"
+                                      Visibility="{Binding HasTopSpendings, Converter={StaticResource BoolToVis}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,10">
+                                        <Grid Margin="0,0,0,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="28"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="52"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding Rank, StringFormat='#{0}'}"
+                                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource TextMutedBrush}"
+                                                       VerticalAlignment="Center"/>
+
+                                            <Border Grid.Column="1"
+                                                    Width="10"
+                                                    Height="10"
+                                                    CornerRadius="3"
+                                                    Background="{Binding ColorHex}"
+                                                    VerticalAlignment="Center"
+                                                    Margin="0,0,8,0"/>
+
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding Name}"
+                                                       FontSize="12"
+                                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center"/>
+
+                                            <TextBlock Grid.Column="3"
+                                                       Text="{Binding TotalPln, StringFormat='{}{0:N2} zł'}"
+                                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                       FontSize="12"
+                                                       Foreground="#FFFFFF"
+                                                       Margin="10,0,0,0"
+                                                       VerticalAlignment="Center"/>
+
+                                            <TextBlock Grid.Column="4"
+                                                       Text="{Binding SharePercent, StringFormat='{}{0:0.0%}'}"
+                                                       FontSize="11"
+                                                       Foreground="#E57373"
+                                                       TextAlignment="Right"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+
+                                        <ProgressBar Style="{StaticResource RankingBarStyle}"
+                                                     Value="{Binding RelativeBarRatio, Mode=OneWay}"
+                                                     Foreground="{Binding ColorHex}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="{loc:Translate Overview_EmptySpendingsRanking}"
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   FontSize="12"
+                                   Margin="0,16"
+                                   HorizontalAlignment="Center"
+                                   Visibility="{Binding HasTopSpendings, Converter={StaticResource InverseBoolToVis}}"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="2" Style="{StaticResource OverviewSectionCardStyle}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="{loc:Translate Overview_TopIncomesTitle}"
+                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                       FontSize="13"
+                                       Foreground="{StaticResource AccentBrightBrush}"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding TotalIncomePln, StringFormat='{}{0:N2} zł'}"
+                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                       FontSize="12"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"/>
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding TopIncomes}"
+                                      Visibility="{Binding HasTopIncomes, Converter={StaticResource BoolToVis}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,10">
+                                        <Grid Margin="0,0,0,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="28"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="52"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding Rank, StringFormat='#{0}'}"
+                                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource TextMutedBrush}"
+                                                       VerticalAlignment="Center"/>
+
+                                            <Border Grid.Column="1"
+                                                    Width="10"
+                                                    Height="10"
+                                                    CornerRadius="3"
+                                                    Background="{Binding ColorHex}"
+                                                    VerticalAlignment="Center"
+                                                    Margin="0,0,8,0"/>
+
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding Name}"
+                                                       FontSize="12"
+                                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center"/>
+
+                                            <TextBlock Grid.Column="3"
+                                                       Text="{Binding TotalPln, StringFormat='{}{0:N2} zł'}"
+                                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                       FontSize="12"
+                                                       Foreground="#FFFFFF"
+                                                       Margin="10,0,0,0"
+                                                       VerticalAlignment="Center"/>
+
+                                            <TextBlock Grid.Column="4"
+                                                       Text="{Binding SharePercent, StringFormat='{}{0:0.0%}'}"
+                                                       FontSize="11"
+                                                       Foreground="#81C784"
+                                                       TextAlignment="Right"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+
+                                        <ProgressBar Style="{StaticResource RankingBarStyle}"
+                                                     Value="{Binding RelativeBarRatio, Mode=OneWay}"
+                                                     Foreground="{Binding ColorHex}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="{loc:Translate Overview_EmptyIncomesRanking}"
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   FontSize="12"
+                                   Margin="0,16"
+                                   HorizontalAlignment="Center"
+                                   Visibility="{Binding HasTopIncomes, Converter={StaticResource InverseBoolToVis}}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Border Grid.Row="4"
+                    Style="{StaticResource OverviewSectionCardStyle}"
+                    Margin="5,0,5,0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock Text="{loc:Translate Overview_InvestmentGrowthTitle}"
+                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                       FontSize="13"
+                                       Foreground="{StaticResource TextPrimaryBrush}"/>
+                            <TextBlock Text="{Binding PeriodRangeDisplay}"
+                                       FontSize="11"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       Margin="0,2,0,0"/>
+                        </StackPanel>
+
+                        <Border Grid.Column="1"
+                                Background="#1E1E1E"
+                                BorderBrush="#2E2E2E"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10,5"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding HasInvestments, Converter={StaticResource BoolToVis}}">
+                            <TextBlock FontSize="11">
+                                <Run Text="{loc:Translate Overview_AllTimePlPrefix}" Foreground="#8E8E8E"/>
+                                <Run Text=" "/>
+                                <Run Text="{Binding InvestmentTotalProfitLossPln, StringFormat='{}{0:+#,##0.00;-#,##0.00;0.00} zł'}">
+                                    <Run.Style>
+                                        <Style TargetType="Run">
+                                            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsInvestmentTotalProfit}" Value="False">
+                                                    <Setter Property="Foreground" Value="{StaticResource LossBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Run.Style>
+                                </Run>
+                                <Run Text="{Binding InvestmentTotalProfitLossPercent, StringFormat=' ({0:+0.00%;-0.00%;0.00%})'}">
+                                    <Run.Style>
+                                        <Style TargetType="Run">
+                                            <Setter Property="Foreground" Value="#81C784"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsInvestmentTotalProfit}" Value="False">
+                                                    <Setter Property="Foreground" Value="#E57373"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Run.Style>
+                                </Run>
+                            </TextBlock>
+                        </Border>
+                    </Grid>
+
+                    <StackPanel Visibility="{Binding HasInvestments, Converter={StaticResource BoolToVis}}">
+                        <UniformGrid Columns="4" Margin="-4,0,-4,14">
+                            <Border Style="{StaticResource InnerMetricTileStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="{loc:Translate Overview_WalletValueLabel}"
+                                               FontSize="10"
+                                               Foreground="#8E8E8E"/>
+                                    <TextBlock Text="{Binding CurrentPortfolioValuePln, StringFormat='{}{0:N2} zł'}"
+                                               FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                               FontSize="16"
+                                               Foreground="#FFFFFF"
+                                               Margin="0,5,0,3"/>
+                                    <TextBlock FontSize="10" Foreground="#9E9E9E" TextTrimming="CharacterEllipsis">
+                                        <Run Text="{loc:Translate Investments_HoldingsPrefix}"/>
+                                        <Run Text=" "/>
+                                        <Run Text="{Binding HoldingsMarketValuePln, StringFormat='{}{0:N0} zł'}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource InnerMetricTileStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="{loc:Translate Overview_PeriodGrowthLabel}"
+                                               FontSize="10"
+                                               Foreground="#8E8E8E"/>
+                                    <WrapPanel Margin="0,5,0,3">
+                                        <TextBlock Text="{Binding InvestmentWalletGrowthPln, StringFormat='{}{0:+#,##0.00;-#,##0.00;0.00} zł'}"
+                                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                   FontSize="15">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsInvestmentGrowthPositive}" Value="False">
+                                                            <Setter Property="Foreground" Value="{StaticResource LossBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding InvestmentWalletGrowthPercent, StringFormat=' ({0:+0.0%;-0.0%;0.0%})'}"
+                                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Bottom"
+                                                   Margin="2,0,0,1"
+                                                   Visibility="{Binding HasInvestmentWalletGrowthPercent, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#81C784"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsInvestmentGrowthPositive}" Value="False">
+                                                            <Setter Property="Foreground" Value="#E57373"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </WrapPanel>
+                                    <TextBlock Text="{Binding InvestmentStartSubtext}"
+                                               FontSize="10"
+                                               Foreground="#9E9E9E"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource InnerMetricTileStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="{loc:Translate Overview_PeriodPlLabel}"
+                                               FontSize="10"
+                                               Foreground="#8E8E8E"/>
+                                    <WrapPanel Margin="0,5,0,3">
+                                        <TextBlock Text="{Binding InvestmentPeriodProfitLossPln, StringFormat='{}{0:+#,##0.00;-#,##0.00;0.00} zł'}"
+                                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                   FontSize="15">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsInvestmentPeriodProfit}" Value="False">
+                                                            <Setter Property="Foreground" Value="{StaticResource LossBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding InvestmentPeriodReturnPercent, StringFormat=' ({0:+0.0%;-0.0%;0.0%})'}"
+                                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Bottom"
+                                                   Margin="2,0,0,1">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#81C784"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsInvestmentPeriodProfit}" Value="False">
+                                                            <Setter Property="Foreground" Value="#E57373"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </WrapPanel>
+                                    <TextBlock FontSize="10" Foreground="#9E9E9E" TextTrimming="CharacterEllipsis">
+                                        <Run Text="{loc:Translate Investments_DivIntPrefix}"/>
+                                        <Run Text=" "/>
+                                        <Run Text="{Binding InvestmentPeriodDividendsPln, StringFormat='{}{0:N2} zł'}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource InnerMetricTileStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="{loc:Translate Overview_NetCapitalAddedLabel}"
+                                               FontSize="10"
+                                               Foreground="#8E8E8E"/>
+                                    <TextBlock Text="{Binding InvestmentPeriodContributionsPln, StringFormat='{}{0:+#,##0.00;-#,##0.00;0.00} zł'}"
+                                               FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                               FontSize="16"
+                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               Margin="0,5,0,3"/>
+                                    <TextBlock Text="{Binding InvestmentTxCountSubtext}"
+                                               FontSize="10"
+                                               Foreground="#9E9E9E"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <lvc2:CartesianChart Height="210"
+                                             Series="{Binding WalletGrowthSeries}"
+                                             XAxes="{Binding WalletGrowthXAxes}"
+                                             YAxes="{Binding WalletGrowthYAxes}"
+                                             TooltipBackgroundPaint="{Binding ChartTooltipBackground}"
+                                             TooltipTextPaint="{Binding ChartTooltipText}"
+                                             LegendPosition="Hidden"
+                                             Background="Transparent"
+                                             Visibility="{Binding HasWalletGrowthChart, Converter={StaticResource BoolToVis}}"/>
+                    </StackPanel>
+
+                    <TextBlock Text="{loc:Translate Overview_EmptyInvestments}"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               FontSize="13"
+                               Margin="0,24"
+                               HorizontalAlignment="Center"
+                               Visibility="{Binding HasInvestments, Converter={StaticResource InverseBoolToVis}}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

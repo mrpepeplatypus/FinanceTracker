@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:loc="clr-namespace:FinanceTracker.Localization"
              mc:Ignorable="d"
              d:DesignHeight="35" d:DesignWidth="800">
     <UserControl.Resources>
@@ -66,7 +67,7 @@
                         Style="{StaticResource CaptionButtonStyle}"
                         Command="{Binding ToggleSidebarCommand}"
                         Cursor="Hand"
-                        ToolTip="Toggle sidebar">
+                        ToolTip="{loc:Translate TitleBar_ToggleSidebar}">
                     <Path Data="M 1,2 H 15 M 1,7 H 15 M 1,12 H 15"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                           StrokeThickness="1.4"
@@ -93,7 +94,7 @@
                 <Button x:Name="btnMinimize"
                         Style="{StaticResource CaptionButtonStyle}"
                         Click="btnMinimize_Click"
-                        ToolTip="Minimize">
+                        ToolTip="{loc:Translate TitleBar_Minimize}">
                     <Path Data="M 0,5 H 10"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                           StrokeThickness="1.2"
@@ -104,7 +105,7 @@
                 <Button x:Name="btnMaximize"
                         Style="{StaticResource CaptionButtonStyle}"
                         Click="btnMaximize_Click"
-                        ToolTip="Maximize / Restore">
+                        ToolTip="{loc:Translate TitleBar_MaximizeRestore}">
                     <Path Data="M 0.5,0.5 H 9.5 V 9.5 H 0.5 Z"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                           StrokeThickness="1.2"
@@ -115,7 +116,7 @@
                 <Button x:Name="btnClose"
                         Style="{StaticResource CaptionCloseButtonStyle}"
                         Click="btnClose_Click"
-                        ToolTip="Close">
+                        ToolTip="{loc:Translate TitleBar_Close}">
                     <Path Data="M 1,1 L 9,9 M 9,1 L 1,9"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                           StrokeThickness="1.3"

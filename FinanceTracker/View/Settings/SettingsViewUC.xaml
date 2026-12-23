@@ -3,8 +3,66 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:loc="clr-namespace:FinanceTracker.Localization"
              mc:Ignorable="d"
-             d:DesignHeight="600" d:DesignWidth="900">
-    <Grid Background="{StaticResource AppBgBrush}"/>
-</UserControl>
+             d:DesignHeight="600" d:DesignWidth="900"
+             FontFamily="{StaticResource JetBrainsMono}">
+    <ScrollViewer Style="{StaticResource AppScrollViewerStyle}"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+        <Grid Background="{StaticResource AppBgBrush}" Margin="20,16,20,24">
+            <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+                <TextBlock Text="{loc:Translate Settings_Header}"
+                           FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                           FontSize="20"
+                           Foreground="{StaticResource AccentBrightBrush}"/>
+                <TextBlock Text="{loc:Translate Settings_Subtitle}"
+                           FontSize="11"
+                           Foreground="{StaticResource TextMutedBrush}"
+                           Margin="0,3,0,18"/>
 
+                <Border Background="{StaticResource CardBgBrush}"
+                        BorderBrush="{StaticResource CardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="18,16"
+                        MinWidth="520">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Translate Settings_GeneralSection}"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="12"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   Margin="0,0,0,14"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="20"/>
+                                <ColumnDefinition Width="210"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="{loc:Translate Settings_LanguageLabel}"
+                                           FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                           FontSize="14"
+                                           Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{loc:Translate Settings_LanguageDescription}"
+                                           FontSize="11"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,4,0,0"/>
+                            </StackPanel>
+
+                            <ComboBox Grid.Column="2"
+                                      ItemsSource="{Binding AvailableLanguages}"
+                                      SelectedItem="{Binding SelectedLanguage}"
+                                      DisplayMemberPath="DisplayName"
+                                      VerticalAlignment="Center"
+                                      Style="{StaticResource DarkComboBoxStyle}"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

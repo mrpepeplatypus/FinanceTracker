@@ -10,8 +10,10 @@
         xmlns:CashFlowView="clr-namespace:FinanceTracker.View.CashFlow"
         xmlns:InvestmentsView="clr-namespace:FinanceTracker.View.InvestmentsView"
         xmlns:vm="clr-namespace:FinanceTracker.ViewModel"
+        xmlns:loc="clr-namespace:FinanceTracker.Localization"
         mc:Ignorable="d"
         Title="FinanceTracker" Height="450" Width="800"
+        Language="{Binding CurrentXmlLanguage, Source={x:Static loc:LocalizationService.Current}}"
         Background="{StaticResource AppBgBrush}">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="35"

@@ -1,23 +1,28 @@
 using FinanceTracker.Core.Data;
 using FinanceTracker.Core.Domain;
+using FinanceTracker.Localization;
 using FinanceTracker.Services;
 
 namespace FinanceTracker.ViewModel;
 
 public sealed class SpendingsListVM : CashFlowViewModel
 {
-    public SpendingsListVM(ICashFlowRepository repository, IDialogService dialogService)
+    public SpendingsListVM(
+        ICashFlowRepository repository,
+        IDialogService dialogService,
+        ILocalizationService? localization = null)
         : base(
             repository,
             dialogService,
             CashFlowKind.Spending,
-            headerTitle: "YOUR SPENDINGS THIS MONTH",
-            totalLabel: "TOTAL MONTHLY SPENDINGS",
-            valueToolTip: "Total spending",
+            headerTitleKey: LocalizationKeys.SpendingsHeader,
+            totalLabelKey: LocalizationKeys.SpendingsTotalLabel,
+            valueToolTipKey: LocalizationKeys.SpendingsValueToolTip,
             accentColorHex: "#EF5350",
             valueColorHex: "#EF5350",
-            defaultCategoryName: "New Spending",
-            seedCategoryNames: new[] { "Rent", "Groceries" })
+            defaultCategoryNameKey: LocalizationKeys.SpendingsDefaultCategory,
+            seedCategoryNameKeys: new[] { LocalizationKeys.SpendingsSeedRent, LocalizationKeys.SpendingsSeedGroceries },
+            localization: localization)
     {
     }
 }

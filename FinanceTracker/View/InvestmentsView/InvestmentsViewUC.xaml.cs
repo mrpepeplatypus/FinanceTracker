@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using FinanceTracker.Localization;
 using FinanceTracker.ViewModel;
 
 namespace FinanceTracker.View.InvestmentsView;
@@ -24,7 +25,7 @@ public partial class InvestmentsViewUC : UserControl
         }
         catch (Exception ex)
         {
-            vm.StatusMessage = $"Failed to load portfolio: {ex.Message}";
+            vm.StatusMessage = LocalizationService.Current.Format(LocalizationKeys.InvestmentsStatusLoadFailed, ex.Message);
         }
     }
 }

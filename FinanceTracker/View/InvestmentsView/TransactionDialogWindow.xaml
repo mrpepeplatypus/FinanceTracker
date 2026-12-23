@@ -1,7 +1,9 @@
 <Window x:Class="FinanceTracker.View.InvestmentsView.TransactionDialogWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:FinanceTracker.Localization"
         Title="{Binding DialogTitle}"
+        Language="{Binding CurrentXmlLanguage, Source={x:Static loc:LocalizationService.Current}}"
         Width="490"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
@@ -63,16 +65,28 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Type" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBlock Text="{loc:Translate TxDialog_TypeLabel}" Style="{StaticResource FieldLabelStyle}"/>
                             <ComboBox ItemsSource="{Binding AvailableTypes}"
                                       SelectedItem="{Binding Type}"
-                                      Style="{StaticResource DarkComboBoxStyle}"/>
+                                      Style="{StaticResource DarkComboBoxStyle}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock>
+                                            <TextBlock.Text>
+                                                <MultiBinding Converter="{StaticResource LocalizedValue}">
+                                                    <Binding/>
+                                                    <Binding Path="CurrentLanguage" Source="{x:Static loc:LocalizationService.Current}"/>
+                                                </MultiBinding>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="Date" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBlock Text="{loc:Translate TxDialog_DateLabel}" Style="{StaticResource FieldLabelStyle}"/>
                             <DatePicker SelectedDate="{Binding Date}"
-                                        Language="en-GB"
                                         FirstDayOfWeek="Monday"
                                         Style="{StaticResource DarkDatePickerStyle}"/>
                         </StackPanel>
@@ -87,7 +101,7 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Ticker / Symbol (e.g. SPYL.DE)" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBlock Text="{loc:Translate TxDialog_TickerLabel}" Style="{StaticResource FieldLabelStyle}"/>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -106,15 +120,28 @@
                                         Style="{StaticResource SecondaryButtonStyle}"
                                         Padding="10,0"
                                         Margin="6,0,0,0"
-                                        ToolTip="Fetch price, currency, and NBP FX rate for the selected date"/>
+                                        ToolTip="{loc:Translate TxDialog_FetchToolTip}"/>
                             </Grid>
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="Asset Class" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBlock Text="{loc:Translate TxDialog_AssetClassLabel}" Style="{StaticResource FieldLabelStyle}"/>
                             <ComboBox ItemsSource="{Binding AvailableAssetClasses}"
                                       SelectedItem="{Binding AssetClass}"
-                                      Style="{StaticResource DarkComboBoxStyle}"/>
+                                      Style="{StaticResource DarkComboBoxStyle}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock>
+                                            <TextBlock.Text>
+                                                <MultiBinding Converter="{StaticResource LocalizedValue}">
+                                                    <Binding/>
+                                                    <Binding Path="CurrentLanguage" Source="{x:Static loc:LocalizationService.Current}"/>
+                                                </MultiBinding>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
                         </StackPanel>
                     </Grid>
 
@@ -127,7 +154,7 @@
                         <StackPanel Grid.Column="0"
                                     Margin="0,0,6,0"
                                     Visibility="{Binding ShowsQuantity, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Quantity (fractional allowed)" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBlock Text="{loc:Translate TxDialog_QuantityLabel}" Style="{StaticResource FieldLabelStyle}"/>
                             <TextBox Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource DarkTextBoxStyle}"/>
                         </StackPanel>
@@ -161,7 +188,7 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Currency" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBlock Text="{loc:Translate TxDialog_CurrencyLabel}" Style="{StaticResource FieldLabelStyle}"/>
                             <ComboBox ItemsSource="{Binding AvailableCurrencies}"
                                       SelectedItem="{Binding Currency}"
                                       Style="{StaticResource DarkComboBoxStyle}"/>
@@ -169,7 +196,7 @@
 
                         <StackPanel Grid.Column="2"
                                     IsEnabled="{Binding IsForeignCurrency}">
-                            <TextBlock Text="FX Rate to PLN (on tx date)" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBlock Text="{loc:Translate TxDialog_FxRateLabel}" Style="{StaticResource FieldLabelStyle}"/>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -186,7 +213,7 @@
                                         Style="{StaticResource SecondaryButtonStyle}"
                                         Padding="9,0"
                                         Margin="6,0,0,0"
-                                        ToolTip="Fetch NBP exchange rate for the selected date"/>
+                                        ToolTip="{loc:Translate TxDialog_NbpToolTip}"/>
                             </Grid>
                         </StackPanel>
                     </Grid>
@@ -211,7 +238,7 @@
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
-                            <TextBlock Text="Broker Fee (in tx currency)" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBlock Text="{loc:Translate TxDialog_FeeLabel}" Style="{StaticResource FieldLabelStyle}"/>
                             <TextBox Text="{Binding FeeText, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource DarkTextBoxStyle}"/>
                         </StackPanel>
@@ -219,14 +246,14 @@
                         <StackPanel Grid.Column="1"
                                     Margin="6,0,0,0"
                                     Visibility="{Binding ShowsTax, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Tax (Belka / Withholding)" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBlock Text="{loc:Translate TxDialog_TaxLabel}" Style="{StaticResource FieldLabelStyle}"/>
                             <TextBox Text="{Binding TaxText, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource DarkTextBoxStyle}"/>
                         </StackPanel>
                     </Grid>
 
                     <StackPanel Margin="0,0,0,14">
-                        <TextBlock Text="Notes (optional)" Style="{StaticResource FieldLabelStyle}"/>
+                        <TextBlock Text="{loc:Translate TxDialog_NotesLabel}" Style="{StaticResource FieldLabelStyle}"/>
                         <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource DarkTextBoxStyle}"/>
                     </StackPanel>
@@ -258,13 +285,13 @@
                     </Border>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="Cancel"
+                        <Button Content="{loc:Translate Common_Cancel}"
                                 Command="{Binding CancelCommand}"
                                 Style="{StaticResource DialogActionButtonStyle}"
                                 Background="#2E2E2E"
                                 Foreground="#D0D0D0"
                                 Margin="0,0,10,0"/>
-                        <Button Content="Save"
+                        <Button Content="{loc:Translate Common_Save}"
                                 Command="{Binding SaveCommand}"
                                 Style="{StaticResource DialogActionButtonStyle}"
                                 Background="{StaticResource AccentDarkBrush}"

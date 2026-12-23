@@ -1,7 +1,9 @@
 <Window x:Class="FinanceTracker.View.InvestmentsView.PriceOverrideDialogWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Update Market Price"
+        xmlns:loc="clr-namespace:FinanceTracker.Localization"
+        Title="{loc:Translate PriceDialog_WindowTitle}"
+        Language="{Binding CurrentXmlLanguage, Source={x:Static loc:LocalizationService.Current}}"
         Width="420"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
@@ -33,7 +35,7 @@
                 </Grid.ColumnDefinitions>
 
                 <TextBlock Grid.Column="0"
-                           Text="Update Market Price"
+                           Text="{loc:Translate PriceDialog_WindowTitle}"
                            FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                            FontSize="12"
                            Foreground="#CCCCCC"
@@ -49,14 +51,14 @@
 
             <Border Grid.Row="1" Padding="20,16,20,20">
                 <StackPanel>
-                    <TextBlock Text="Update Current Price"
+                    <TextBlock Text="{loc:Translate PriceDialog_Heading}"
                                FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                FontSize="17"
                                Foreground="{StaticResource AccentBrightBrush}"
                                Margin="0,0,0,14"/>
 
                     <StackPanel Margin="0,0,0,12">
-                        <TextBlock Text="Ticker" Style="{StaticResource FieldLabelStyle}"/>
+                        <TextBlock Text="{loc:Translate PriceDialog_TickerLabel}" Style="{StaticResource FieldLabelStyle}"/>
                         <TextBox Text="{Binding Ticker}"
                                  IsReadOnly="True"
                                  Style="{StaticResource DarkTextBoxStyle}"/>
@@ -70,13 +72,13 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Current Price" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBlock Text="{loc:Translate PriceDialog_CurrentPriceLabel}" Style="{StaticResource FieldLabelStyle}"/>
                             <TextBox Text="{Binding PriceText, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource DarkTextBoxStyle}"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="Currency" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBlock Text="{loc:Translate PriceDialog_CurrencyLabel}" Style="{StaticResource FieldLabelStyle}"/>
                             <ComboBox ItemsSource="{Binding AvailableCurrencies}"
                                       SelectedItem="{Binding Currency}"
                                       Style="{StaticResource DarkComboBoxStyle}"/>
@@ -103,7 +105,7 @@
                         </Grid.ColumnDefinitions>
 
                         <Button Grid.Column="0"
-                                Content="Use Live / Last Price"
+                                Content="{loc:Translate PriceDialog_ClearOverrideButton}"
                                 Command="{Binding ClearOverrideCommand}"
                                 Style="{StaticResource DialogActionButtonStyle}"
                                 Background="#33261A"
@@ -114,13 +116,13 @@
                                 Visibility="{Binding CanClearOverride, Converter={StaticResource BoolToVis}}"/>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="Cancel"
+                            <Button Content="{loc:Translate Common_Cancel}"
                                     Command="{Binding CancelCommand}"
                                     Style="{StaticResource DialogActionButtonStyle}"
                                     Background="#2E2E2E"
                                     Foreground="#D0D0D0"
                                     Margin="0,0,10,0"/>
-                            <Button Content="Save Price"
+                            <Button Content="{loc:Translate PriceDialog_SaveButton}"
                                     Command="{Binding SaveCommand}"
                                     Style="{StaticResource DialogActionButtonStyle}"
                                     Background="{StaticResource AccentDarkBrush}"

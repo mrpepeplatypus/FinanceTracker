@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Windows;
 using FinanceTracker.Core.Data;
 using FinanceTracker.Core.Services;
+using FinanceTracker.Localization;
 using FinanceTracker.Services;
 using FinanceTracker.ViewModel;
 using Microsoft.EntityFrameworkCore;
@@ -36,9 +37,10 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+            var localization = _serviceProvider.GetRequiredService<ILocalizationService>();
             MessageBox.Show(
-                $"Failed to initialize local database: {ex.Message}",
-                "FinanceTracker Startup Error",
+                localization.Format(LocalizationKeys.AppStartupErrorMessage, ex.Message),
+                localization.GetString(LocalizationKeys.AppStartupErrorTitle),
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
@@ -56,11 +58,18 @@ public partial class App : Application
 
     private static void ConfigureServices(IServiceCollection services)
     {
-        string dbPath = Path.Combine(GetDataDirectory(), "investments.db");
+        string dataDir = GetDataDirectory();
+        string dbPath = Path.Combine(dataDir, "investments.db");
         var dbOptions = new DbContextOptionsBuilder<InvestmentsDbContext>()
             .UseSqlite($"Data Source={dbPath}")
             .Options;
 
+        var settingsStore = new JsonUserSettingsStore(Path.Combine(dataDir, "settings.json"));
+        var localizationService = new LocalizationService(settingsStore);
+        LocalizationService.SetCurrent(localizationService);
+
+        services.AddSingleton<IUserSettingsStore>(settingsStore);
+        services.AddSingleton<ILocalizationService>(localizationService);
         services.AddSingleton<Func<InvestmentsDbContext>>(() => new InvestmentsDbContext(dbOptions));
         services.AddSingleton<IInvestmentRepository, SqliteInvestmentRepository>();
         services.AddSingleton<ICashFlowRepository, SqliteCashFlowRepository>();
@@ -68,6 +77,7 @@ public partial class App : Application
         services.AddSingleton<IMarketDataService, YahooFinanceMarketDataService>();
         services.AddSingleton<IFxRateService, NbpFxRateService>();
         services.AddSingleton<IPortfolioCalculator, PortfolioCalculator>();
+        services.AddSingleton<IOverviewAnalyticsService, OverviewAnalyticsService>();
         services.AddSingleton<IDialogService, WpfDialogService>();
 
         services.AddSingleton<DashboardViewModel>();
