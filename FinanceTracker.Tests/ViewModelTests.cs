@@ -16,7 +16,6 @@ public sealed class ViewModelTests
     {
         public InvestmentTransaction? NextTransaction { get; set; }
         public PriceOverrideDialogResult? NextPriceResult { get; set; }
-        public IReadOnlyList<FxRateEntry>? NextFxRates { get; set; }
         public bool NextConfirmResult { get; set; } = true;
 
         public Task<InvestmentTransaction?> ShowTransactionDialogAsync(
@@ -32,10 +31,6 @@ public sealed class ViewModelTests
             string currency,
             bool hasExistingOverride) =>
             Task.FromResult(NextPriceResult);
-
-        public Task<IReadOnlyList<FxRateEntry>?> ShowFxRatesDialogAsync(
-            IReadOnlyDictionary<string, decimal> currentRates) =>
-            Task.FromResult(NextFxRates);
 
         public bool Confirm(string title, string message) => NextConfirmResult;
     }
@@ -169,22 +164,7 @@ public sealed class ViewModelTests
     }
 
     [Fact]
-    public void FxRatesViewModel_ValidatesAndReturnsUpdatedRates()
-    {
-        var vm = new FxRatesViewModel(new Dictionary<string, decimal> { ["EUR"] = 4.25m });
-        var eurRow = vm.Rates.First(r => r.Currency == "EUR");
-        eurRow.RateText = "4,35";
-
-        vm.SaveCommand.Execute(null);
-
-        Assert.False(vm.HasError);
-        Assert.NotNull(vm.Result);
-        var savedEur = Assert.Single(vm.Result, r => r.Currency == "EUR");
-        Assert.Equal(4.35m, savedEur.RateToPln);
-    }
-
-    [Fact]
-    public async Task InvestmentsViewModel_AddFxAndClearPriceOverride_RecalculatesAndUpdatesDividends()
+    public async Task InvestmentsViewModel_AddAutoFxAndClearPriceOverride_RecalculatesAndUpdatesDividends()
     {
         await using var conn = new SqliteConnection("Data Source=:memory:");
         await conn.OpenAsync();
@@ -194,7 +174,9 @@ public sealed class ViewModelTests
 
         var repo = new SqliteInvestmentRepository(() => new InvestmentsDbContext(options));
         var dialog = new StubDialogService();
-        var vm = new InvestmentsViewModel(repo, new PortfolioCalculator(), dialog);
+        var fxService = new StubFxRateService();
+        fxService.LatestRates["EUR"] = 4.50m;
+        var vm = new InvestmentsViewModel(repo, new PortfolioCalculator(), dialog, fxRateService: fxService);
 
         await vm.LoadAsync();
 
@@ -232,8 +214,7 @@ public sealed class ViewModelTests
         await vm.AddTransactionCommand.ExecuteAsync(null);
         Assert.Equal(40.5m, vm.TotalDividendsAndInterestPln);
 
-        dialog.NextFxRates = new[] { new FxRateEntry { Currency = "EUR", RateToPln = 4.50m } };
-        await vm.ManageFxRatesCommand.ExecuteAsync(null);
+        await vm.RefreshMarketDataCommand.ExecuteAsync(null);
         Assert.Equal(450m, vm.HoldingsMarketValuePln);
 
         dialog.NextPriceResult = new PriceOverrideDialogResult(
@@ -381,5 +362,87 @@ public sealed class ViewModelTests
         Assert.Equal("4.275", vm.ExchangeRateText);
         Assert.Equal(AssetClass.Etf, vm.AssetClass);
         Assert.True(vm.HasFetchStatus);
+    }
+
+    [Fact]
+    public async Task TransactionEditorViewModel_AutoFetchesNbpFxOnCurrencyAndDateChange()
+    {
+        var date1 = new DateOnly(2025, 6, 10);
+        var date2 = new DateOnly(2025, 7, 15);
+        var fxService = new StubFxRateService();
+        fxService.HistoricalRates[("USD", date1)] = 3.95m;
+        fxService.HistoricalRates[("USD", date2)] = 4.12m;
+
+        var vm = new TransactionEditorViewModel(
+            existing: null,
+            knownTickers: null,
+            fxRates: null,
+            heldQuantities: null,
+            marketDataService: null,
+            fxRateService: fxService);
+
+        vm.Date = date1.ToDateTime(TimeOnly.MinValue);
+        vm.Currency = "USD";
+        await Task.Delay(20);
+        Assert.Equal("3.95", vm.ExchangeRateText);
+
+        vm.Date = date2.ToDateTime(TimeOnly.MinValue);
+        await Task.Delay(20);
+        Assert.Equal("4.12", vm.ExchangeRateText);
+    }
+
+    [Fact]
+    public async Task MainWindowVM_NavigatesAllViewsAndTogglesSidebar()
+    {
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync();
+        var options = new DbContextOptionsBuilder<InvestmentsDbContext>()
+            .UseSqlite(conn)
+            .Options;
+
+        var cashFlowRepo = new SqliteCashFlowRepository(() => new InvestmentsDbContext(options));
+        var investmentRepo = new SqliteInvestmentRepository(() => new InvestmentsDbContext(options));
+        var dialog = new StubDialogService();
+
+        var dashboardVm = new DashboardViewModel();
+        var incomesVm = new IncomeListVM(cashFlowRepo, dialog);
+        var spendingsVm = new SpendingsListVM(cashFlowRepo, dialog);
+        var investmentsVm = new InvestmentsViewModel(investmentRepo, new PortfolioCalculator(), dialog);
+        var settingsVm = new SettingsViewModel();
+
+        var vm = new MainWindowVM(dashboardVm, incomesVm, spendingsVm, investmentsVm, settingsVm);
+
+        Assert.Same(dashboardVm, vm.CurrentView);
+        Assert.True(vm.IsDashboardActive);
+        Assert.False(vm.IsIncomesActive);
+        Assert.False(vm.IsSpendingsActive);
+        Assert.False(vm.IsInvestmentsActive);
+        Assert.False(vm.IsSettingsActive);
+        Assert.False(vm.IsSidebarCollapsed);
+
+        vm.ToggleSidebarCommand.Execute(null);
+        Assert.True(vm.IsSidebarCollapsed);
+        vm.ToggleSidebarCommand.Execute(null);
+        Assert.False(vm.IsSidebarCollapsed);
+
+        vm.ShowIncomesCommand.Execute(null);
+        Assert.True(vm.IsIncomesActive);
+        Assert.False(vm.IsDashboardActive);
+
+        vm.ShowSpendingsCommand.Execute(null);
+        Assert.True(vm.IsSpendingsActive);
+        Assert.False(vm.IsIncomesActive);
+
+        vm.ShowInvestmentsCommand.Execute(null);
+        Assert.True(vm.IsInvestmentsActive);
+        Assert.False(vm.IsSpendingsActive);
+
+        vm.ShowSettingsCommand.Execute(null);
+        Assert.True(vm.IsSettingsActive);
+        Assert.False(vm.IsInvestmentsActive);
+
+        vm.ShowDashboardCommand.Execute(null);
+        Assert.True(vm.IsDashboardActive);
+        Assert.False(vm.IsSettingsActive);
     }
 }

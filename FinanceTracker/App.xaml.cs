@@ -70,9 +70,11 @@ public partial class App : Application
         services.AddSingleton<IPortfolioCalculator, PortfolioCalculator>();
         services.AddSingleton<IDialogService, WpfDialogService>();
 
+        services.AddSingleton<DashboardViewModel>();
         services.AddSingleton<IncomeListVM>();
         services.AddSingleton<SpendingsListVM>();
         services.AddSingleton<InvestmentsViewModel>();
+        services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<MainWindowVM>();
         services.AddTransient<MainWindow>();
     }

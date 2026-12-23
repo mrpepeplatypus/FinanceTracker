@@ -51,7 +51,6 @@ public partial class InvestmentsViewModel : ObservableObject
         [AssetClass.Cash] = "#F1C40F"
     };
 
-    private static readonly string[] DefaultForeignCurrencies = { "EUR", "USD", "GBP", "CHF" };
     private static readonly TimeSpan AutoRefreshCooldown = TimeSpan.FromMinutes(5);
 
     private readonly IInvestmentRepository _repository;
@@ -395,6 +394,7 @@ public partial class InvestmentsViewModel : ObservableObject
                 await TryFetchLiveQuoteForTickerAsync(saved.Ticker);
             }
 
+            await EnsureQuoteCurrencyFxAsync(saved.Currency, null);
             RecalculatePortfolio();
             StatusMessage = $"Added {saved.Type} {(string.IsNullOrEmpty(saved.Ticker) ? "cash entry" : saved.Ticker)}";
         }
@@ -560,42 +560,6 @@ public partial class InvestmentsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task ManageFxRatesAsync()
-    {
-        if (IsBusy)
-        {
-            return;
-        }
-
-        var updatedRates = await _dialogService.ShowFxRatesDialogAsync(_fxRates);
-        if (updatedRates is null)
-        {
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            foreach (var entry in updatedRates)
-            {
-                await _repository.UpsertFxRateAsync(entry);
-                _fxRates[entry.Currency] = entry.RateToPln;
-            }
-
-            RecalculatePortfolio();
-            StatusMessage = $"Updated {updatedRates.Count} FX rate(s)";
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Failed to save FX rates: {ex.Message}";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    [RelayCommand]
     private void SelectHoldingsTab() => IsHoldingsTabSelected = true;
 
     [RelayCommand]
@@ -638,41 +602,26 @@ public partial class InvestmentsViewModel : ObservableObject
 
     private async Task<bool> ApplyFetchedFxRatesAsync(IReadOnlyDictionary<string, decimal> latestRates)
     {
-        var currenciesToSave = new HashSet<string>(DefaultForeignCurrencies, StringComparer.OrdinalIgnoreCase);
-        foreach (string key in _fxRates.Keys)
-        {
-            currenciesToSave.Add(key);
-        }
-
-        foreach (var holding in Holdings)
-        {
-            currenciesToSave.Add(holding.Currency);
-        }
-
-        foreach (var price in _marketPrices.Values)
-        {
-            currenciesToSave.Add(price.Currency);
-        }
-
-        currenciesToSave.Remove("PLN");
-
         bool updatedAny = false;
         DateTime now = DateTime.UtcNow;
-        foreach (string currency in currenciesToSave)
+        foreach (var pair in latestRates)
         {
-            if (!latestRates.TryGetValue(currency, out decimal rate) || rate <= 0m)
+            string currency = pair.Key.Trim().ToUpperInvariant();
+            if (string.IsNullOrEmpty(currency) ||
+                string.Equals(currency, "PLN", StringComparison.OrdinalIgnoreCase) ||
+                pair.Value <= 0m)
             {
                 continue;
             }
 
             var entry = new FxRateEntry
             {
-                Currency = currency.Trim().ToUpperInvariant(),
-                RateToPln = rate,
+                Currency = currency,
+                RateToPln = pair.Value,
                 UpdatedAtUtc = now
             };
             await _repository.UpsertFxRateAsync(entry);
-            _fxRates[entry.Currency] = rate;
+            _fxRates[currency] = pair.Value;
             updatedAny = true;
         }
 

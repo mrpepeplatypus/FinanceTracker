@@ -70,22 +70,6 @@ public sealed class WpfDialogService : IDialogService
             new PriceOverrideDialogResult(vm.Result, vm.ClearedOverride));
     }
 
-    public Task<IReadOnlyList<FxRateEntry>?> ShowFxRatesDialogAsync(
-        IReadOnlyDictionary<string, decimal> currentRates)
-    {
-        var vm = new FxRatesViewModel(currentRates);
-        var dialog = new FxRatesDialogWindow
-        {
-            DataContext = vm,
-            Owner = ResolveOwner()
-        };
-
-        vm.RequestClose += confirmed => dialog.DialogResult = confirmed;
-
-        bool? result = dialog.ShowDialog();
-        return Task.FromResult(result == true ? vm.Result : null);
-    }
-
     public bool Confirm(string title, string message)
     {
         var dialog = new ConfirmDialogWindow(title, message)

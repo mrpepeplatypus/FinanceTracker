@@ -312,6 +312,7 @@
     </Style>
 
     <Style x:Key="DarkCalendarItemStyle" TargetType="CalendarItem">
+        <Setter Property="Language" Value="en-GB"/>
         <Setter Property="Background" Value="#1E1E1E"/>
         <Setter Property="BorderBrush" Value="#3A3A3A"/>
         <Setter Property="BorderThickness" Value="1"/>
@@ -413,6 +414,8 @@
     </Style>
 
     <Style x:Key="DarkCalendarStyle" TargetType="Calendar">
+        <Setter Property="Language" Value="en-GB"/>
+        <Setter Property="FirstDayOfWeek" Value="Monday"/>
         <Setter Property="Background" Value="#1E1E1E"/>
         <Setter Property="Foreground" Value="#FFFFFF"/>
         <Setter Property="CalendarItemStyle" Value="{StaticResource DarkCalendarItemStyle}"/>
@@ -451,6 +454,8 @@
     </Style>
 
     <Style x:Key="DarkDatePickerStyle" TargetType="DatePicker">
+        <Setter Property="Language" Value="en-GB"/>
+        <Setter Property="FirstDayOfWeek" Value="Monday"/>
         <Setter Property="Background" Value="#242424"/>
         <Setter Property="Foreground" Value="#FFFFFF"/>
         <Setter Property="BorderBrush" Value="#3A3A3A"/>

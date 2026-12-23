@@ -72,6 +72,8 @@
                         <StackPanel Grid.Column="2">
                             <TextBlock Text="Date" Style="{StaticResource FieldLabelStyle}"/>
                             <DatePicker SelectedDate="{Binding Date}"
+                                        Language="en-GB"
+                                        FirstDayOfWeek="Monday"
                                         Style="{StaticResource DarkDatePickerStyle}"/>
                         </StackPanel>
                     </Grid>

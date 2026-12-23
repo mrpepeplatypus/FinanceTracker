@@ -18,8 +18,5 @@ public interface IDialogService
         string currency,
         bool hasExistingOverride);
 
-    Task<IReadOnlyList<FxRateEntry>?> ShowFxRatesDialogAsync(
-        IReadOnlyDictionary<string, decimal> currentRates);
-
     bool Confirm(string title, string message);
 }

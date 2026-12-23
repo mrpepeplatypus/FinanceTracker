@@ -5,29 +5,49 @@ namespace FinanceTracker.ViewModel;
 
 public partial class MainWindowVM : ObservableObject
 {
+    private readonly DashboardViewModel _dashboardVm;
     private readonly IncomeListVM _incomesVm;
     private readonly SpendingsListVM _spendingsVm;
     private readonly InvestmentsViewModel _investmentsVm;
+    private readonly SettingsViewModel _settingsVm;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDashboardActive))]
     [NotifyPropertyChangedFor(nameof(IsIncomesActive))]
     [NotifyPropertyChangedFor(nameof(IsSpendingsActive))]
     [NotifyPropertyChangedFor(nameof(IsInvestmentsActive))]
+    [NotifyPropertyChangedFor(nameof(IsSettingsActive))]
     private object? _currentView;
 
+    [ObservableProperty]
+    private bool _isSidebarCollapsed;
+
+    public bool IsDashboardActive => ReferenceEquals(CurrentView, _dashboardVm);
     public bool IsIncomesActive => ReferenceEquals(CurrentView, _incomesVm);
     public bool IsSpendingsActive => ReferenceEquals(CurrentView, _spendingsVm);
     public bool IsInvestmentsActive => ReferenceEquals(CurrentView, _investmentsVm);
+    public bool IsSettingsActive => ReferenceEquals(CurrentView, _settingsVm);
 
     public MainWindowVM(
+        DashboardViewModel dashboardVm,
         IncomeListVM incomesVm,
         SpendingsListVM spendingsVm,
-        InvestmentsViewModel investmentsVm)
+        InvestmentsViewModel investmentsVm,
+        SettingsViewModel settingsVm)
     {
+        _dashboardVm = dashboardVm;
         _incomesVm = incomesVm;
         _spendingsVm = spendingsVm;
         _investmentsVm = investmentsVm;
+        _settingsVm = settingsVm;
+        _currentView = _dashboardVm;
     }
+
+    [RelayCommand]
+    private void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
+
+    [RelayCommand]
+    private void ShowDashboard() => CurrentView = _dashboardVm;
 
     [RelayCommand]
     private void ShowIncomes() => CurrentView = _incomesVm;
@@ -37,4 +57,7 @@ public partial class MainWindowVM : ObservableObject
 
     [RelayCommand]
     private void ShowInvestments() => CurrentView = _investmentsVm;
+
+    [RelayCommand]
+    private void ShowSettings() => CurrentView = _settingsVm;
 }

@@ -98,7 +98,9 @@
         <Style x:Key="DarkCellStyle" TargetType="DataGridCell">
             <Setter Property="Padding" Value="10,8"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="DataGridCell">
@@ -153,10 +155,6 @@
                             IsEnabled="{Binding CanTriggerRefresh}"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Margin="0,0,8,0"/>
-                    <Button Content="FX Rates"
-                            Command="{Binding ManageFxRatesCommand}"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Margin="0,0,8,0"/>
                     <Button Content="+ Add Transaction"
                             Command="{Binding AddTransactionCommand}"
                             Style="{StaticResource PrimaryButtonStyle}"/>
@@ -202,7 +200,7 @@
                                    FontSize="10"
                                    Foreground="#8E8E8E"/>
                         <WrapPanel Margin="0,6,0,4">
-                            <TextBlock Text="{Binding TotalProfitLossPln, StringFormat='{}{0:+N2;-N2;0.00} zł'}"
+                            <TextBlock Text="{Binding TotalProfitLossPln, StringFormat='{}{0:+#,##0.00;-#,##0.00;0.00} zł'}"
                                        FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                        FontSize="17"
                                        Style="{StaticResource ProfitLossTextStyle}"/>
@@ -214,7 +212,7 @@
                                        Style="{StaticResource ProfitLossTextStyle}"/>
                         </WrapPanel>
                         <WrapPanel>
-                            <TextBlock Text="{Binding UnrealizedProfitLossPln, StringFormat='Unreal: {0:+N0;-N0;0} zł'}"
+                            <TextBlock Text="{Binding UnrealizedProfitLossPln, StringFormat='Unreal: {0:+#,##0;-#,##0;0} zł'}"
                                        FontSize="10"
                                        Margin="0,0,8,0">
                                 <TextBlock.Style>
@@ -228,7 +226,7 @@
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
-                            <TextBlock Text="{Binding RealizedProfitLossPln, StringFormat='Real: {0:+N0;-N0;0} zł'}"
+                            <TextBlock Text="{Binding RealizedProfitLossPln, StringFormat='Real: {0:+#,##0;-#,##0;0} zł'}"
                                        FontSize="10"
                                        Margin="0,0,8,0">
                                 <TextBlock.Style>
@@ -564,7 +562,7 @@
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel>
-                                                <TextBlock Text="{Binding ProfitLossPln, StringFormat='{}{0:+N2;-N2;0.00} zł'}"
+                                                <TextBlock Text="{Binding ProfitLossPln, StringFormat='{}{0:+#,##0.00;-#,##0.00;0.00} zł'}"
                                                            FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                                            FontSize="12"
                                                            Style="{StaticResource ProfitLossTextStyle}"/>

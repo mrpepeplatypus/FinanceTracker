@@ -15,6 +15,7 @@ public partial class TransactionEditorViewModel : ObservableObject
     private readonly Dictionary<string, decimal> _heldQuantities;
     private readonly IMarketDataService? _marketDataService;
     private readonly IFxRateService? _fxRateService;
+    private CancellationTokenSource? _autoFxCts;
 
     public bool IsEditMode => _editingId > 0;
     public string DialogTitle => IsEditMode ? "Edit Transaction" : "Add Transaction";
@@ -145,11 +146,20 @@ public partial class TransactionEditorViewModel : ObservableObject
         }
     }
 
+    partial void OnDateChanged(DateTime? value)
+    {
+        if (!IsEditMode && !IsFetchingMarketData && IsForeignCurrency && value.HasValue)
+        {
+            _ = AutoFetchFxRateAsync(Currency, DateOnly.FromDateTime(value.Value));
+        }
+    }
+
     partial void OnCurrencyChanged(string value)
     {
         string normalized = string.IsNullOrWhiteSpace(value) ? "PLN" : value.Trim().ToUpperInvariant();
         if (string.Equals(normalized, "PLN", StringComparison.OrdinalIgnoreCase))
         {
+            CancelPendingAutoFx();
             ExchangeRateText = "1";
             return;
         }
@@ -161,6 +171,14 @@ public partial class TransactionEditorViewModel : ObservableObject
         else if (string.Equals(ExchangeRateText.Trim(), "1", StringComparison.Ordinal))
         {
             ExchangeRateText = string.Empty;
+        }
+
+        if (!IsFetchingMarketData && _fxRateService is not null)
+        {
+            DateOnly txDate = Date.HasValue
+                ? DateOnly.FromDateTime(Date.Value)
+                : DateOnly.FromDateTime(DateTime.Today);
+            _ = AutoFetchFxRateAsync(normalized, txDate);
         }
     }
 
@@ -193,6 +211,7 @@ public partial class TransactionEditorViewModel : ObservableObject
             return;
         }
 
+        CancelPendingAutoFx();
         ErrorMessage = string.Empty;
         FetchStatusMessage = string.Empty;
         IsFetchingMarketData = true;
@@ -259,6 +278,7 @@ public partial class TransactionEditorViewModel : ObservableObject
         }
 
         string normalizedCurrency = Currency.Trim().ToUpperInvariant();
+        CancelPendingAutoFx();
         ErrorMessage = string.Empty;
         FetchStatusMessage = string.Empty;
         IsFetchingMarketData = true;
@@ -287,6 +307,45 @@ public partial class TransactionEditorViewModel : ObservableObject
         {
             IsFetchingMarketData = false;
         }
+    }
+
+    private async Task AutoFetchFxRateAsync(string currency, DateOnly txDate)
+    {
+        if (_fxRateService is null || string.Equals(currency, "PLN", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        CancelPendingAutoFx();
+        var cts = new CancellationTokenSource();
+        _autoFxCts = cts;
+
+        try
+        {
+            decimal? rate = await _fxRateService.GetRateToPlnAsync(currency, txDate, cts.Token);
+            if (cts.IsCancellationRequested ||
+                !string.Equals(Currency.Trim(), currency, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (rate is > 0m)
+            {
+                ExchangeRateText = DecimalInputParser.FormatEditable(rate.Value, "0.####");
+                FetchStatusMessage = $"NBP {currency}/PLN ({txDate:yyyy-MM-dd}): {rate.Value:0.####}";
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        {
+            // Keep cached or manual FX rate when offline or superseded by a newer selection.
+        }
+    }
+
+    private void CancelPendingAutoFx()
+    {
+        _autoFxCts?.Cancel();
+        _autoFxCts?.Dispose();
+        _autoFxCts = null;
     }
 
     private void EnsureCurrencyAvailable(string currency)
@@ -389,6 +448,7 @@ public partial class TransactionEditorViewModel : ObservableObject
             Notes = Notes?.Trim() ?? string.Empty
         };
 
+        CancelPendingAutoFx();
         ErrorMessage = string.Empty;
         RequestClose?.Invoke(true);
     }
@@ -396,6 +456,7 @@ public partial class TransactionEditorViewModel : ObservableObject
     [RelayCommand]
     private void Cancel()
     {
+        CancelPendingAutoFx();
         Result = null;
         RequestClose?.Invoke(false);
     }

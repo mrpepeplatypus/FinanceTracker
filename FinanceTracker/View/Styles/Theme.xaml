@@ -3,6 +3,7 @@
                     xmlns:conv="clr-namespace:FinanceTracker.Converters">
 
     <SolidColorBrush x:Key="ChromeBgBrush" Color="#131111"/>
+    <SolidColorBrush x:Key="SidebarBgBrush" Color="#151515"/>
     <SolidColorBrush x:Key="AppBgBrush" Color="#1A1A1A"/>
     <SolidColorBrush x:Key="CardBgBrush" Color="#242424"/>
     <SolidColorBrush x:Key="CardBorderBrush" Color="#333333"/>
