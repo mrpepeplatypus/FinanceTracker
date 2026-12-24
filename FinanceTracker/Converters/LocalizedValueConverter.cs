@@ -21,6 +21,8 @@ public sealed class LocalizedValueConverter : IMultiValueConverter
         {
             AssetClass assetClass => localization.FormatAssetClass(assetClass),
             InvestmentTxType txType => localization.FormatTransactionType(txType),
+            SavingsPeriodType periodType => localization.FormatSavingsPeriod(periodType),
+            SavingsTxType savingsTxType => localization.FormatSavingsTransactionType(savingsTxType),
             string text => ConvertString(text, localization),
             _ => raw.ToString() ?? string.Empty
         };
@@ -39,6 +41,11 @@ public sealed class LocalizedValueConverter : IMultiValueConverter
         if (Enum.TryParse<InvestmentTxType>(text, ignoreCase: true, out var txType))
         {
             return localization.FormatTransactionType(txType);
+        }
+
+        if (Enum.TryParse<SavingsTxType>(text, ignoreCase: true, out var savingsTxType))
+        {
+            return localization.FormatSavingsTransactionType(savingsTxType);
         }
 
         return localization.FormatPriceSource(text);

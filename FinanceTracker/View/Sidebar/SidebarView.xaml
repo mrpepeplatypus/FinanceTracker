@@ -203,6 +203,34 @@
                     </Grid>
                 </Button>
 
+                <Button x:Name="btnSavings"
+                        Command="{Binding ShowSavingsCommand}"
+                        ToolTip="{loc:Translate Sidebar_Savings}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSavingsActive}" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource AccentHoverBgBrush}"/>
+                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="43"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Path Grid.Column="0"
+                              Style="{StaticResource SidebarIconPathStyle}"
+                              Data="M 3,5.5 C 3,3.8 17,3.8 17,5.5 C 17,7.2 3,7.2 3,5.5 Z M 3,5.5 V 10 C 3,11.7 17,11.7 17,10 V 5.5 M 3,10 V 14.5 C 3,16.2 17,16.2 17,14.5 V 10"/>
+                        <TextBlock Grid.Column="1"
+                                   Style="{StaticResource SidebarLabelStyle}"
+                                   Text="{loc:Translate Sidebar_Savings}"/>
+                    </Grid>
+                </Button>
+
                 <Button x:Name="btnInvestments"
                         Command="{Binding ShowInvestmentsCommand}"
                         ToolTip="{loc:Translate Sidebar_Investments}">

@@ -4,6 +4,8 @@ namespace FinanceTracker.Services;
 
 public sealed record PriceOverrideDialogResult(MarketPriceEntry? UpdatedPrice, bool ClearOverride);
 
+public sealed record SavingsTransferTargetOption(int? GoalId, string Label, decimal AvailableBalance);
+
 public interface IDialogService
 {
     Task<InvestmentTransaction?> ShowTransactionDialogAsync(
@@ -17,6 +19,13 @@ public interface IDialogService
         decimal currentPrice,
         string currency,
         bool hasExistingOverride);
+
+    Task<SavingsGoal?> ShowSavingsGoalDialogAsync(SavingsGoal? existing = null);
+
+    Task<SavingsTransaction?> ShowSavingsTransferDialogAsync(
+        SavingsTxType initialType,
+        IReadOnlyList<SavingsTransferTargetOption> targetOptions,
+        int? preselectedGoalId = null);
 
     bool Confirm(string title, string message);
 }

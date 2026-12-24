@@ -73,16 +73,19 @@ public partial class App : Application
         services.AddSingleton<Func<InvestmentsDbContext>>(() => new InvestmentsDbContext(dbOptions));
         services.AddSingleton<IInvestmentRepository, SqliteInvestmentRepository>();
         services.AddSingleton<ICashFlowRepository, SqliteCashFlowRepository>();
+        services.AddSingleton<ISavingsRepository, SqliteSavingsRepository>();
         services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(10) });
         services.AddSingleton<IMarketDataService, YahooFinanceMarketDataService>();
         services.AddSingleton<IFxRateService, NbpFxRateService>();
         services.AddSingleton<IPortfolioCalculator, PortfolioCalculator>();
+        services.AddSingleton<ISavingsCalculator, SavingsCalculator>();
         services.AddSingleton<IOverviewAnalyticsService, OverviewAnalyticsService>();
         services.AddSingleton<IDialogService, WpfDialogService>();
 
         services.AddSingleton<DashboardViewModel>();
         services.AddSingleton<IncomeListVM>();
         services.AddSingleton<SpendingsListVM>();
+        services.AddSingleton<SavingsViewModel>();
         services.AddSingleton<InvestmentsViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<MainWindowVM>();

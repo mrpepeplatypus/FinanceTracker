@@ -32,6 +32,15 @@ public sealed class ViewModelTests
             bool hasExistingOverride) =>
             Task.FromResult(NextPriceResult);
 
+        public Task<SavingsGoal?> ShowSavingsGoalDialogAsync(SavingsGoal? existing = null) =>
+            Task.FromResult<SavingsGoal?>(null);
+
+        public Task<SavingsTransaction?> ShowSavingsTransferDialogAsync(
+            SavingsTxType initialType,
+            IReadOnlyList<SavingsTransferTargetOption> targetOptions,
+            int? preselectedGoalId = null) =>
+            Task.FromResult<SavingsTransaction?>(null);
+
         public bool Confirm(string title, string message) => NextConfirmResult;
     }
 
@@ -402,6 +411,7 @@ public sealed class ViewModelTests
 
         var cashFlowRepo = new SqliteCashFlowRepository(() => new InvestmentsDbContext(options));
         var investmentRepo = new SqliteInvestmentRepository(() => new InvestmentsDbContext(options));
+        var savingsRepo = new SqliteSavingsRepository(() => new InvestmentsDbContext(options));
         var calculator = new PortfolioCalculator();
         var analytics = new OverviewAnalyticsService(calculator);
         var dialog = new StubDialogService();
@@ -409,15 +419,17 @@ public sealed class ViewModelTests
         var dashboardVm = new DashboardViewModel(cashFlowRepo, investmentRepo, analytics);
         var incomesVm = new IncomeListVM(cashFlowRepo, dialog);
         var spendingsVm = new SpendingsListVM(cashFlowRepo, dialog);
+        var savingsVm = new SavingsViewModel(savingsRepo, new SavingsCalculator(), dialog);
         var investmentsVm = new InvestmentsViewModel(investmentRepo, calculator, dialog);
         var settingsVm = new SettingsViewModel();
 
-        var vm = new MainWindowVM(dashboardVm, incomesVm, spendingsVm, investmentsVm, settingsVm);
+        var vm = new MainWindowVM(dashboardVm, incomesVm, spendingsVm, savingsVm, investmentsVm, settingsVm);
 
         Assert.Same(dashboardVm, vm.CurrentView);
         Assert.True(vm.IsDashboardActive);
         Assert.False(vm.IsIncomesActive);
         Assert.False(vm.IsSpendingsActive);
+        Assert.False(vm.IsSavingsActive);
         Assert.False(vm.IsInvestmentsActive);
         Assert.False(vm.IsSettingsActive);
         Assert.False(vm.IsSidebarCollapsed);
@@ -435,9 +447,13 @@ public sealed class ViewModelTests
         Assert.True(vm.IsSpendingsActive);
         Assert.False(vm.IsIncomesActive);
 
+        vm.ShowSavingsCommand.Execute(null);
+        Assert.True(vm.IsSavingsActive);
+        Assert.False(vm.IsSpendingsActive);
+
         vm.ShowInvestmentsCommand.Execute(null);
         Assert.True(vm.IsInvestmentsActive);
-        Assert.False(vm.IsSpendingsActive);
+        Assert.False(vm.IsSavingsActive);
 
         vm.ShowSettingsCommand.Execute(null);
         Assert.True(vm.IsSettingsActive);

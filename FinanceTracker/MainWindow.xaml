@@ -8,6 +8,7 @@
         xmlns:DashboardView="clr-namespace:FinanceTracker.View.Dashboard"
         xmlns:SettingsView="clr-namespace:FinanceTracker.View.Settings"
         xmlns:CashFlowView="clr-namespace:FinanceTracker.View.CashFlow"
+        xmlns:SavingsView="clr-namespace:FinanceTracker.View.Savings"
         xmlns:InvestmentsView="clr-namespace:FinanceTracker.View.InvestmentsView"
         xmlns:vm="clr-namespace:FinanceTracker.ViewModel"
         xmlns:loc="clr-namespace:FinanceTracker.Localization"
@@ -31,6 +32,9 @@
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:SpendingsListVM}">
             <CashFlowView:CashFlowViewUC/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SavingsViewModel}">
+            <SavingsView:SavingsViewUC/>
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:InvestmentsViewModel}">
             <InvestmentsView:InvestmentsViewUC/>

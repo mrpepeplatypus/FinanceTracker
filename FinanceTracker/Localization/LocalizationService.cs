@@ -136,6 +136,22 @@ public sealed class LocalizationService : ILocalizationService
         _ => priceSource
     };
 
+    public string FormatSavingsPeriod(SavingsPeriodType periodType) => periodType switch
+    {
+        SavingsPeriodType.Monthly => GetString(LocalizationKeys.SavingsPeriodMonthly),
+        SavingsPeriodType.Quarterly => GetString(LocalizationKeys.SavingsPeriodQuarterly),
+        SavingsPeriodType.Yearly => GetString(LocalizationKeys.SavingsPeriodYearly),
+        SavingsPeriodType.Custom => GetString(LocalizationKeys.SavingsPeriodCustom),
+        _ => periodType.ToString()
+    };
+
+    public string FormatSavingsTransactionType(SavingsTxType type) => type switch
+    {
+        SavingsTxType.Deposit => GetString(LocalizationKeys.SavingsTxDeposit),
+        SavingsTxType.Withdrawal => GetString(LocalizationKeys.SavingsTxWithdrawal),
+        _ => type.ToString()
+    };
+
     public void SetLanguage(AppLanguage language)
     {
         if (_currentLanguage == language)

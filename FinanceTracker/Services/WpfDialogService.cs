@@ -4,6 +4,7 @@ using FinanceTracker.Core.Services;
 using FinanceTracker.Localization;
 using FinanceTracker.View.Dialogs;
 using FinanceTracker.View.InvestmentsView;
+using FinanceTracker.View.Savings;
 using FinanceTracker.ViewModel;
 
 namespace FinanceTracker.Services;
@@ -73,6 +74,39 @@ public sealed class WpfDialogService : IDialogService
 
         return Task.FromResult<PriceOverrideDialogResult?>(
             new PriceOverrideDialogResult(vm.Result, vm.ClearedOverride));
+    }
+
+    public Task<SavingsGoal?> ShowSavingsGoalDialogAsync(SavingsGoal? existing = null)
+    {
+        var vm = new SavingsGoalEditorViewModel(existing, _localization);
+        var dialog = new SavingsGoalDialogWindow
+        {
+            DataContext = vm,
+            Owner = ResolveOwner()
+        };
+
+        vm.RequestClose += confirmed => dialog.DialogResult = confirmed;
+
+        bool? result = dialog.ShowDialog();
+        return Task.FromResult(result == true ? vm.Result : null);
+    }
+
+    public Task<SavingsTransaction?> ShowSavingsTransferDialogAsync(
+        SavingsTxType initialType,
+        IReadOnlyList<SavingsTransferTargetOption> targetOptions,
+        int? preselectedGoalId = null)
+    {
+        var vm = new SavingsTransferViewModel(initialType, targetOptions, preselectedGoalId, _localization);
+        var dialog = new SavingsTransferDialogWindow
+        {
+            DataContext = vm,
+            Owner = ResolveOwner()
+        };
+
+        vm.RequestClose += confirmed => dialog.DialogResult = confirmed;
+
+        bool? result = dialog.ShowDialog();
+        return Task.FromResult(result == true ? vm.Result : null);
     }
 
     public bool Confirm(string title, string message)

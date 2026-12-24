@@ -20,6 +20,8 @@ public interface ILocalizationService : INotifyPropertyChanged
     string FormatAssetClass(AssetClass assetClass, bool plural = false);
     string FormatTransactionType(InvestmentTxType type);
     string FormatPriceSource(string priceSource);
+    string FormatSavingsPeriod(SavingsPeriodType periodType);
+    string FormatSavingsTransactionType(SavingsTxType type);
 
     event EventHandler? LanguageChanged;
     void SetLanguage(AppLanguage language);

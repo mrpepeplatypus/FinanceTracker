@@ -1,0 +1,774 @@
+<UserControl x:Class="FinanceTracker.View.Savings.SavingsViewUC"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:lvc2="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
+             xmlns:vm="clr-namespace:FinanceTracker.ViewModel"
+             xmlns:loc="clr-namespace:FinanceTracker.Localization"
+             mc:Ignorable="d"
+             d:DesignHeight="720" d:DesignWidth="1040"
+             FontFamily="{StaticResource JetBrainsMono}"
+             Loaded="OnLoaded">
+    <UserControl.Resources>
+        <Style x:Key="KpiCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="14,12"/>
+            <Setter Property="Margin" Value="5,0"/>
+        </Style>
+
+        <Style x:Key="SegmentButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#1E1E1E"/>
+            <Setter Property="Foreground" Value="#B0B0B0"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2A2A2A"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GoalProgressBarStyle" TargetType="ProgressBar">
+            <Setter Property="Height" Value="10"/>
+            <Setter Property="Background" Value="#171717"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid x:Name="TemplateRoot">
+                            <Border x:Name="PART_Track"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="5"/>
+                            <Border x:Name="PART_Indicator"
+                                    HorizontalAlignment="Left"
+                                    Background="{TemplateBinding Foreground}"
+                                    CornerRadius="5"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DarkDataGridStyle" TargetType="DataGrid">
+            <Setter Property="Background" Value="#1E1E1E"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="RowBackground" Value="#222222"/>
+            <Setter Property="AlternatingRowBackground" Value="#262626"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#2E2E2E"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="CanUserResizeRows" Value="False"/>
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="SelectionUnit" Value="FullRow"/>
+            <Setter Property="RowHeaderWidth" Value="0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="MaxHeight" Value="420"/>
+            <Setter Property="EnableRowVirtualization" Value="True"/>
+            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+            <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+        </Style>
+
+        <Style x:Key="DarkColumnHeaderStyle" TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#181818"/>
+            <Setter Property="Foreground" Value="#9E9E9E"/>
+            <Setter Property="FontFamily" Value="{StaticResource JetBrainsMonoSemiBold}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        </Style>
+
+        <Style x:Key="DarkCellStyle" TargetType="DataGridCell">
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="VerticalAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#1F3A26"/>
+                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer Style="{StaticResource AppScrollViewerStyle}"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+        <Grid Background="{StaticResource AppBgBrush}" Margin="16,14,16,24">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="5,0,5,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="{loc:Translate Savings_Header}"
+                               FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                               FontSize="20"
+                               Foreground="{StaticResource AccentBrightBrush}"/>
+                    <TextBlock Text="{Binding StatusMessage}"
+                               FontSize="11"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               Margin="0,2,0,0"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="{loc:Translate Savings_RemoveMoney}"
+                            Command="{Binding WithdrawFromAccountCommand}"
+                            IsEnabled="{Binding CanWithdrawFromAccount}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Margin="0,0,8,0"/>
+                    <Button Content="{loc:Translate Savings_AddMoney}"
+                            Command="{Binding DepositToAccountCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            BorderBrush="{StaticResource AccentBrush}"
+                            Foreground="{StaticResource AccentBrightBrush}"
+                            Margin="0,0,8,0"/>
+                    <Button Content="{loc:Translate Savings_AddGoal}"
+                            Command="{Binding AddGoalCommand}"
+                            Style="{StaticResource PrimaryButtonStyle}"/>
+                </StackPanel>
+            </Grid>
+
+            <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,14">
+                <Border Style="{StaticResource KpiCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Translate Savings_AccountBalance}"
+                                   FontSize="10"
+                                   Foreground="#8E8E8E"/>
+                        <TextBlock Text="{Binding TotalBalancePln, StringFormat='{}{0:N2} zł'}"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="19"
+                                   Foreground="#FFFFFF"
+                                   Margin="0,6,0,4"/>
+                        <TextBlock FontSize="11"
+                                   Foreground="#9E9E9E">
+                            <Run Text="{loc:Translate Savings_UnallocatedPrefix}"/>
+                            <Run Text=" "/>
+                            <Run Text="{Binding UnallocatedBalancePln, StringFormat='{}{0:N2} zł'}"/>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource KpiCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Translate Savings_TotalGoalsTarget}"
+                                   FontSize="10"
+                                   Foreground="#8E8E8E"/>
+                        <TextBlock Text="{Binding TotalGoalsTargetPln, StringFormat='{}{0:N2} zł'}"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="19"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   Margin="0,6,0,4"/>
+                        <TextBlock Text="{Binding GoalsSummarySubtext}"
+                                   FontSize="11"
+                                   Foreground="#9E9E9E"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource KpiCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Translate Savings_OverallCompletion}"
+                                   FontSize="10"
+                                   Foreground="#8E8E8E"/>
+                        <TextBlock Text="{Binding OverallCompletionRatio, StringFormat='{}{0:0.0%}'}"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="19"
+                                   Foreground="{StaticResource AccentBrush}"
+                                   Margin="0,6,0,4"/>
+                        <TextBlock FontSize="11"
+                                   Foreground="#9E9E9E">
+                            <Run Text="{loc:Translate Savings_AllocatedPrefix}"/>
+                            <Run Text=" "/>
+                            <Run Text="{Binding AllocatedToGoalsPln, StringFormat='{}{0:N2} zł'}"/>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource KpiCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Translate Savings_MonthlyNet}"
+                                   FontSize="10"
+                                   Foreground="#8E8E8E"/>
+                        <TextBlock Text="{Binding MonthlyNetChangePln, StringFormat='{}{0:+#,##0.00;-#,##0.00;0.00} zł'}"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="19"
+                                   Margin="0,6,0,4">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMonthlyNetPositive}" Value="False">
+                                            <Setter Property="Foreground" Value="{StaticResource LossBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding MonthlyBreakdownSubtext}"
+                                   FontSize="11"
+                                   Foreground="#9E9E9E"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <Border Grid.Row="2"
+                    Background="{StaticResource CardBgBrush}"
+                    BorderBrush="{StaticResource CardBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="16,14"
+                    Margin="5,0,5,14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="200"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0"
+                               Text="{loc:Translate Savings_AllocationTitle}"
+                               FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                               FontSize="13"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               Margin="0,0,0,10"/>
+
+                    <Grid Grid.Row="1" Visibility="{Binding HasAllocation, Converter={StaticResource BoolToVis}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.2*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <lvc2:PieChart Grid.Column="0"
+                                       Series="{Binding AllocationSeries}"
+                                       LegendPosition="Hidden"
+                                       Background="Transparent"/>
+
+                        <ScrollViewer Grid.Column="1"
+                                      VerticalScrollBarVisibility="Auto"
+                                      VerticalAlignment="Center"
+                                      Margin="12,0,0,0">
+                            <ItemsControl ItemsSource="{Binding AllocationLegend}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="64"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Border Grid.Column="0"
+                                                    Width="12"
+                                                    Height="12"
+                                                    CornerRadius="3"
+                                                    Background="{Binding ColorHex}"
+                                                    VerticalAlignment="Center"
+                                                    Margin="0,0,10,0"/>
+
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{Binding Label}"
+                                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                                       FontSize="12"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center"/>
+
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding AmountPln, StringFormat='{}{0:N2} zł'}"
+                                                       Foreground="#CCCCCC"
+                                                       FontSize="12"
+                                                       Margin="10,0"
+                                                       VerticalAlignment="Center"/>
+
+                                            <TextBlock Grid.Column="3"
+                                                       Text="{Binding WeightPercent, StringFormat='{}{0:0.0%}'}"
+                                                       Foreground="{StaticResource AccentBrush}"
+                                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                       FontSize="12"
+                                                       TextAlignment="Right"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <TextBlock Grid.Row="1"
+                               Text="{loc:Translate Savings_EmptyAllocation}"
+                               Foreground="#808080"
+                               FontSize="13"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Visibility="{Binding HasAllocation, Converter={StaticResource InverseBoolToVis}}"/>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="3" Margin="5,0,5,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <Button Content="{loc:Translate Savings_TabGoals}"
+                            Command="{Binding SelectGoalsTabCommand}"
+                            Margin="0,0,8,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsGoalsTabSelected}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
+                    <Button Content="{loc:Translate Savings_TabHistory}"
+                            Command="{Binding SelectHistoryTabCommand}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsHistoryTabSelected}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2"
+                            Orientation="Horizontal"
+                            Visibility="{Binding IsGoalsTabSelected, Converter={StaticResource BoolToVis}}">
+                    <Button Content="{loc:Translate Savings_FilterAllGoals}"
+                            Command="{Binding SetGoalFilterCommand}"
+                            CommandParameter="{x:Static vm:SavingsGoalFilterMode.All}"
+                            Margin="0,0,6,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsAllGoalsFilterSelected}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
+                    <Button Content="{loc:Translate Savings_FilterActiveGoals}"
+                            Command="{Binding SetGoalFilterCommand}"
+                            CommandParameter="{x:Static vm:SavingsGoalFilterMode.Active}"
+                            Margin="0,0,6,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsActiveGoalsFilterSelected}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
+                    <Button Content="{loc:Translate Savings_FilterCompletedGoals}"
+                            Command="{Binding SetGoalFilterCommand}"
+                            CommandParameter="{x:Static vm:SavingsGoalFilterMode.Completed}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsCompletedGoalsFilterSelected}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="4" Margin="5,0">
+                <Border Background="{StaticResource CardBgBrush}"
+                        BorderBrush="{StaticResource CardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="14"
+                        Visibility="{Binding IsGoalsTabSelected, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <ItemsControl ItemsSource="{Binding Goals}"
+                                      Visibility="{Binding HasGoals, Converter={StaticResource BoolToVis}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#1D1D1D"
+                                            BorderBrush="{StaticResource CardBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="14,12"
+                                            Margin="0,0,0,10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Border Grid.Column="0"
+                                                    Width="5"
+                                                    CornerRadius="3"
+                                                    Background="{Binding ColorHex}"
+                                                    Margin="0,2,14,2"/>
+
+                                            <StackPanel Grid.Column="1">
+                                                <Grid Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <StackPanel Grid.Column="0">
+                                                        <WrapPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}"
+                                                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                                       FontSize="15"
+                                                                       Foreground="#FFFFFF"
+                                                                       Margin="0,0,10,0"/>
+
+                                                            <Border Background="#2A2A2A"
+                                                                    CornerRadius="4"
+                                                                    Padding="7,2"
+                                                                    Margin="0,0,8,0"
+                                                                    VerticalAlignment="Center">
+                                                                <TextBlock FontSize="10"
+                                                                           Foreground="#CCCCCC">
+                                                                    <TextBlock.Text>
+                                                                        <MultiBinding Converter="{StaticResource LocalizedValue}">
+                                                                            <Binding Path="PeriodType"/>
+                                                                            <Binding Path="CurrentLanguage" Source="{x:Static loc:LocalizationService.Current}"/>
+                                                                        </MultiBinding>
+                                                                    </TextBlock.Text>
+                                                                </TextBlock>
+                                                            </Border>
+
+                                                            <TextBlock Text="{Binding PeriodRangeText}"
+                                                                       FontSize="11"
+                                                                       Foreground="{StaticResource TextMutedBrush}"
+                                                                       VerticalAlignment="Center"
+                                                                       Margin="0,0,10,0"/>
+
+                                                            <TextBlock Text="{Binding PeriodStatusText}"
+                                                                       FontSize="11"
+                                                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                                       VerticalAlignment="Center">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Foreground" Value="#A0A0A0"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsCompleted}" Value="True">
+                                                                                <Setter Property="Foreground" Value="{StaticResource AccentBrightBrush}"/>
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding IsOverdue}" Value="True">
+                                                                                <Setter Property="Foreground" Value="{StaticResource LossBrush}"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </WrapPanel>
+                                                    </StackPanel>
+
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding CompletionRatio, StringFormat='{}{0:0.0%}'}"
+                                                               FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                               FontSize="17"
+                                                               Foreground="{Binding ColorHex}"
+                                                               VerticalAlignment="Center"/>
+                                                </Grid>
+
+                                                <ProgressBar Minimum="0"
+                                                             Maximum="100"
+                                                             Value="{Binding ClampedProgressPercent, Mode=OneWay}"
+                                                             Foreground="{Binding ColorHex}"
+                                                             Style="{StaticResource GoalProgressBarStyle}"
+                                                             Margin="0,0,0,10"/>
+
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                        <WrapPanel>
+                                                            <TextBlock FontSize="13"
+                                                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                                       Foreground="#FFFFFF">
+                                                                <Run Text="{Binding SavedAmount, Mode=OneWay, StringFormat='{}{0:N2} zł'}"/>
+                                                                <Run Text=" / " Foreground="#777777"/>
+                                                                <Run Text="{Binding TargetAmount, Mode=OneWay, StringFormat='{}{0:N2} zł'}" Foreground="#B8B8B8"/>
+                                                            </TextBlock>
+
+                                                            <TextBlock FontSize="11"
+                                                                       Foreground="{StaticResource TextMutedBrush}"
+                                                                       VerticalAlignment="Bottom"
+                                                                       Margin="12,0,0,1">
+                                                                <Run Text="{loc:Translate Savings_GoalRemainingPrefix}"/>
+                                                                <Run Text=" "/>
+                                                                <Run Text="{Binding RemainingAmount, Mode=OneWay, StringFormat='{}{0:N2} zł'}"/>
+                                                            </TextBlock>
+                                                        </WrapPanel>
+
+                                                        <TextBlock Text="{Binding Notes}"
+                                                                   FontSize="11"
+                                                                   Foreground="{StaticResource TextMutedBrush}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   Margin="0,4,0,0"
+                                                                   Visibility="{Binding HasNotes, Converter={StaticResource BoolToVis}}"/>
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Column="1"
+                                                                Orientation="Horizontal"
+                                                                VerticalAlignment="Center"
+                                                                Margin="12,0,0,0">
+                                                        <Button Content="{loc:Translate Savings_GoalAddFunds}"
+                                                                Style="{StaticResource RowActionButtonStyle}"
+                                                                Background="{StaticResource AccentDarkBrush}"
+                                                                Foreground="#FFFFFF"
+                                                                Margin="0,0,6,0"
+                                                                Command="{Binding DataContext.DepositToGoalCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                CommandParameter="{Binding}"/>
+                                                        <Button Content="{loc:Translate Savings_GoalRemoveFunds}"
+                                                                Style="{StaticResource RowActionButtonStyle}"
+                                                                Background="#3A2A2A"
+                                                                Foreground="{StaticResource DangerTextBrush}"
+                                                                IsEnabled="{Binding CanWithdraw}"
+                                                                Margin="0,0,6,0"
+                                                                Command="{Binding DataContext.WithdrawFromGoalCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                CommandParameter="{Binding}"/>
+                                                        <Button Content="{loc:Translate Savings_GoalEdit}"
+                                                                Style="{StaticResource RowActionButtonStyle}"
+                                                                Margin="0,0,6,0"
+                                                                Command="{Binding DataContext.EditGoalCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                CommandParameter="{Binding}"/>
+                                                        <Button Content="{loc:Translate Savings_GoalDelete}"
+                                                                Style="{StaticResource RowActionButtonStyle}"
+                                                                Background="{StaticResource DangerBgBrush}"
+                                                                Foreground="{StaticResource DangerTextBrush}"
+                                                                Command="{Binding DataContext.DeleteGoalCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                CommandParameter="{Binding}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="{Binding EmptyGoalsMessage}"
+                                   Foreground="#808080"
+                                   FontSize="13"
+                                   Margin="0,24"
+                                   HorizontalAlignment="Center"
+                                   Visibility="{Binding HasGoals, Converter={StaticResource InverseBoolToVis}}"/>
+                    </Grid>
+                </Border>
+
+                <Border Background="{StaticResource CardBgBrush}"
+                        BorderBrush="{StaticResource CardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="12"
+                        Visibility="{Binding IsHistoryTabSelected, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="260"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <ComboBox Grid.Column="0"
+                                      Width="160"
+                                      ItemsSource="{Binding HistoryTypeFilters}"
+                                      SelectedItem="{Binding SelectedHistoryFilter}"
+                                      Style="{StaticResource DarkComboBoxStyle}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock>
+                                            <TextBlock.Text>
+                                                <MultiBinding Converter="{StaticResource LocalizedValue}">
+                                                    <Binding/>
+                                                    <Binding Path="CurrentLanguage" Source="{x:Static loc:LocalizationService.Current}"/>
+                                                </MultiBinding>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+
+                            <Grid Grid.Column="2">
+                                <TextBox x:Name="HistorySearchBox"
+                                         Text="{Binding HistorySearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource DarkTextBoxStyle}"
+                                         Background="{StaticResource AppBgBrush}"/>
+                                <TextBlock Text="{loc:Translate Savings_HistorySearchPlaceholder}"
+                                           IsHitTestVisible="False"
+                                           VerticalAlignment="Center"
+                                           Margin="12,0,10,0"
+                                           FontSize="12"
+                                           Foreground="#6E6E6E">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=HistorySearchBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </Grid>
+
+                        <DataGrid ItemsSource="{Binding HistoryTransactions}"
+                                  Style="{StaticResource DarkDataGridStyle}"
+                                  ColumnHeaderStyle="{StaticResource DarkColumnHeaderStyle}"
+                                  CellStyle="{StaticResource DarkCellStyle}"
+                                  Visibility="{Binding HasHistoryTransactions, Converter={StaticResource BoolToVis}}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{loc:Translate Savings_ColDate}"
+                                                    Width="104"
+                                                    Binding="{Binding Date, StringFormat='{}{0:yyyy-MM-dd}'}"/>
+                                <DataGridTemplateColumn Header="{loc:Translate Savings_ColType}"
+                                                        Width="112">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock VerticalAlignment="Center">
+                                                <TextBlock.Text>
+                                                    <MultiBinding Converter="{StaticResource LocalizedValue}">
+                                                        <Binding Path="Type"/>
+                                                        <Binding Path="CurrentLanguage" Source="{x:Static loc:LocalizationService.Current}"/>
+                                                    </MultiBinding>
+                                                </TextBlock.Text>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="{loc:Translate Savings_ColTarget}"
+                                                    Width="1.4*"
+                                                    Binding="{Binding TargetLabel}"/>
+                                <DataGridTextColumn Header="{loc:Translate Savings_ColNotes}"
+                                                    Width="1.6*"
+                                                    Binding="{Binding Notes}"/>
+                                <DataGridTemplateColumn Header="{loc:Translate Savings_ColAmount}"
+                                                        Width="130">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding SignedAmountDisplay}"
+                                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsDeposit}" Value="False">
+                                                                <Setter Property="Foreground" Value="{StaticResource LossBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="{loc:Translate Savings_ColActions}"
+                                                        Width="Auto">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Button Content="{loc:Translate Savings_GoalDelete}"
+                                                    Style="{StaticResource RowActionButtonStyle}"
+                                                    Background="{StaticResource DangerBgBrush}"
+                                                    Foreground="{StaticResource DangerTextBrush}"
+                                                    Command="{Binding DataContext.DeleteTransactionCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <TextBlock Text="{loc:Translate Savings_EmptyHistory}"
+                                   Foreground="#808080"
+                                   FontSize="13"
+                                   Margin="0,24"
+                                   HorizontalAlignment="Center"
+                                   Visibility="{Binding HasHistoryTransactions, Converter={StaticResource InverseBoolToVis}}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </ScrollViewer>
+</UserControl>
+

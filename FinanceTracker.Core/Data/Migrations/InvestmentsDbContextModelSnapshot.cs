@@ -189,6 +189,116 @@ partial class InvestmentsDbContextModelSnapshot : ModelSnapshot
 
             b.ToTable("market_prices", (string)null);
         });
+
+        modelBuilder.Entity("FinanceTracker.Core.Domain.SavingsGoal", b =>
+        {
+            b.Property<int>("Id")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("INTEGER")
+                .HasColumnName("id");
+
+            b.Property<string>("ColorHex")
+                .IsRequired()
+                .HasMaxLength(16)
+                .HasColumnType("TEXT")
+                .HasColumnName("color_hex");
+
+            b.Property<DateTime>("CreatedAtUtc")
+                .HasColumnType("TEXT")
+                .HasColumnName("created_at_utc");
+
+            b.Property<string>("Name")
+                .IsRequired()
+                .HasMaxLength(128)
+                .HasColumnType("TEXT")
+                .HasColumnName("name");
+
+            b.Property<string>("Notes")
+                .IsRequired()
+                .HasMaxLength(256)
+                .HasColumnType("TEXT")
+                .HasColumnName("notes");
+
+            b.Property<int>("PeriodType")
+                .HasColumnType("INTEGER")
+                .HasColumnName("period_type");
+
+            b.Property<string>("StartDate")
+                .IsRequired()
+                .HasColumnType("TEXT")
+                .HasColumnName("start_date");
+
+            b.Property<string>("TargetAmount")
+                .IsRequired()
+                .HasColumnType("TEXT")
+                .HasColumnName("target_amount");
+
+            b.Property<string>("TargetDate")
+                .IsRequired()
+                .HasColumnType("TEXT")
+                .HasColumnName("target_date");
+
+            b.HasKey("Id");
+
+            b.HasIndex("TargetDate")
+                .HasDatabaseName("IX_savings_goals_target_date");
+
+            b.ToTable("savings_goals", (string)null);
+        });
+
+        modelBuilder.Entity("FinanceTracker.Core.Domain.SavingsTransaction", b =>
+        {
+            b.Property<int>("Id")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("INTEGER")
+                .HasColumnName("id");
+
+            b.Property<string>("Amount")
+                .IsRequired()
+                .HasColumnType("TEXT")
+                .HasColumnName("amount");
+
+            b.Property<DateTime>("CreatedAtUtc")
+                .HasColumnType("TEXT")
+                .HasColumnName("created_at_utc");
+
+            b.Property<string>("Date")
+                .IsRequired()
+                .HasColumnType("TEXT")
+                .HasColumnName("tx_date");
+
+            b.Property<int?>("GoalId")
+                .HasColumnType("INTEGER")
+                .HasColumnName("goal_id");
+
+            b.Property<string>("Notes")
+                .IsRequired()
+                .HasMaxLength(256)
+                .HasColumnType("TEXT")
+                .HasColumnName("notes");
+
+            b.Property<int>("Type")
+                .HasColumnType("INTEGER")
+                .HasColumnName("tx_type");
+
+            b.HasKey("Id");
+
+            b.HasIndex("GoalId")
+                .HasDatabaseName("IX_savings_transactions_goal_id");
+
+            b.HasIndex("Date", "Id")
+                .HasDatabaseName("IX_savings_transactions_date");
+
+            b.ToTable("savings_transactions", (string)null);
+        });
+
+        modelBuilder.Entity("FinanceTracker.Core.Domain.SavingsTransaction", b =>
+        {
+            b.HasOne("FinanceTracker.Core.Domain.SavingsGoal", null)
+                .WithMany()
+                .HasForeignKey("GoalId")
+                .OnDelete(DeleteBehavior.SetNull);
+        });
     }
 }
 

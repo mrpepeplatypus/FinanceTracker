@@ -50,6 +50,15 @@ public sealed class InvestmentsWindowTests
             return Task.FromResult(NextPriceResult);
         }
 
+        public Task<SavingsGoal?> ShowSavingsGoalDialogAsync(SavingsGoal? existing = null) =>
+            Task.FromResult<SavingsGoal?>(null);
+
+        public Task<SavingsTransaction?> ShowSavingsTransferDialogAsync(
+            SavingsTxType initialType,
+            IReadOnlyList<SavingsTransferTargetOption> targetOptions,
+            int? preselectedGoalId = null) =>
+            Task.FromResult<SavingsTransaction?>(null);
+
         public bool Confirm(string title, string message)
         {
             LastConfirmTitle = title;

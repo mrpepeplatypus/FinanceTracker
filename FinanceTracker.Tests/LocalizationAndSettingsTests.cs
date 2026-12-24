@@ -12,6 +12,7 @@ using FinanceTracker.Services;
 using FinanceTracker.View.CashFlow;
 using FinanceTracker.View.Dashboard;
 using FinanceTracker.View.InvestmentsView;
+using FinanceTracker.View.Savings;
 using FinanceTracker.View.Settings;
 using FinanceTracker.View.Sidebar;
 using FinanceTracker.View.TitleBar;
@@ -57,6 +58,15 @@ public sealed class LocalizationAndSettingsTests
             string currency,
             bool hasExistingOverride) =>
             Task.FromResult<PriceOverrideDialogResult?>(null);
+
+        public Task<SavingsGoal?> ShowSavingsGoalDialogAsync(SavingsGoal? existing = null) =>
+            Task.FromResult<SavingsGoal?>(null);
+
+        public Task<SavingsTransaction?> ShowSavingsTransferDialogAsync(
+            SavingsTxType initialType,
+            IReadOnlyList<SavingsTransferTargetOption> targetOptions,
+            int? preselectedGoalId = null) =>
+            Task.FromResult<SavingsTransaction?>(null);
 
         public bool Confirm(string title, string message)
         {
@@ -243,6 +253,19 @@ public sealed class LocalizationAndSettingsTests
         priceVm.PriceText = "-5";
         priceVm.SaveCommand.Execute(null);
         Assert.Equal("Cena musi być liczbą nieujemną.", priceVm.ErrorMessage);
+
+        var goalVm = new SavingsGoalEditorViewModel(localization: localization);
+        Assert.Equal("Nowy cel oszczędnościowy", goalVm.DialogTitle);
+        goalVm.SaveCommand.Execute(null);
+        Assert.Equal("Wprowadź nazwę celu oszczędnościowego.", goalVm.ErrorMessage);
+
+        var transferVm = new SavingsTransferViewModel(
+            SavingsTxType.Deposit,
+            new[] { new SavingsTransferTargetOption(null, "Konto ogólne", 100m) },
+            localization: localization);
+        Assert.Equal("Wpłać na oszczędności", transferVm.DialogTitle);
+        transferVm.Type = SavingsTxType.Withdrawal;
+        Assert.Equal("Wypłać z oszczędności", transferVm.DialogTitle);
     }
 
     [Fact]
@@ -265,6 +288,8 @@ public sealed class LocalizationAndSettingsTests
 
             Assert.Equal("Akcje", valueConverter.Convert(new object[] { AssetClass.Stock, AppLanguage.Polish }, typeof(string), null!, CultureInfo.InvariantCulture));
             Assert.Equal("Kupno", valueConverter.Convert(new object[] { InvestmentTxType.Buy, AppLanguage.Polish }, typeof(string), null!, CultureInfo.InvariantCulture));
+            Assert.Equal("Kwartalny", valueConverter.Convert(new object[] { SavingsPeriodType.Quarterly, AppLanguage.Polish }, typeof(string), null!, CultureInfo.InvariantCulture));
+            Assert.Equal("Wypłata", valueConverter.Convert(new object[] { SavingsTxType.Withdrawal, AppLanguage.Polish }, typeof(string), null!, CultureInfo.InvariantCulture));
             Assert.Equal("Wszystkie", valueConverter.Convert(new object[] { "All", AppLanguage.Polish }, typeof(string), null!, CultureInfo.InvariantCulture));
             Assert.Equal("Na żywo", valueConverter.Convert(new object[] { "Live", AppLanguage.Polish }, typeof(string), null!, CultureInfo.InvariantCulture));
             Assert.Equal("Nie edytowano", dateConverter.Convert(new object[] { null!, AppLanguage.Polish }, typeof(string), null!, CultureInfo.InvariantCulture));
@@ -301,7 +326,19 @@ public sealed class LocalizationAndSettingsTests
                     var settingsView = new SettingsViewUC { DataContext = settingsVm };
                     var dashboardView = new DashboardViewUC();
                     var cashFlowView = new CashFlowViewUC();
+                    var savingsView = new SavingsViewUC();
                     var investmentsView = new InvestmentsViewUC();
+                    var savingsGoalDialog = new SavingsGoalDialogWindow
+                    {
+                        DataContext = new SavingsGoalEditorViewModel(localization: localization)
+                    };
+                    var savingsTransferDialog = new SavingsTransferDialogWindow
+                    {
+                        DataContext = new SavingsTransferViewModel(
+                            SavingsTxType.Deposit,
+                            new[] { new SavingsTransferTargetOption(null, "General Savings Account", 100m) },
+                            localization: localization)
+                    };
                     var txDialog = new TransactionDialogWindow
                     {
                         DataContext = new TransactionEditorViewModel(localization: localization)
@@ -313,21 +350,27 @@ public sealed class LocalizationAndSettingsTests
                     var confirmDialog = new FinanceTracker.View.Dialogs.ConfirmDialogWindow("Title", "Message");
 
                     var btnSettings = Assert.IsType<Button>(sidebar.FindName("btnSettings"));
+                    var btnSavings = Assert.IsType<Button>(sidebar.FindName("btnSavings"));
                     var btnClose = Assert.IsType<Button>(titleBar.FindName("btnClose"));
 
                     Assert.Equal("Settings", btnSettings.ToolTip);
+                    Assert.Equal("Savings", btnSavings.ToolTip);
                     Assert.Equal("Close", btnClose.ToolTip);
                     Assert.Equal("Update Market Price", priceDialog.Title);
 
                     settingsVm.SelectedLanguage = settingsVm.AvailableLanguages.Single(l => l.Language == AppLanguage.Polish);
 
                     Assert.Equal("Ustawienia", btnSettings.ToolTip);
+                    Assert.Equal("Oszczędności", btnSavings.ToolTip);
                     Assert.Equal("Zamknij", btnClose.ToolTip);
                     Assert.Equal("Zaktualizuj cenę rynkową", priceDialog.Title);
                     Assert.NotNull(settingsView);
                     Assert.NotNull(dashboardView);
                     Assert.NotNull(cashFlowView);
+                    Assert.NotNull(savingsView);
                     Assert.NotNull(investmentsView);
+                    Assert.NotNull(savingsGoalDialog);
+                    Assert.NotNull(savingsTransferDialog);
                     Assert.NotNull(txDialog);
                     Assert.NotNull(confirmDialog);
                 }

@@ -1,0 +1,171 @@
+<Window x:Class="FinanceTracker.View.Savings.SavingsTransferDialogWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:FinanceTracker.Localization"
+        Title="{Binding DialogTitle}"
+        Language="{Binding CurrentXmlLanguage, Source={x:Static loc:LocalizationService.Current}}"
+        Width="450"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{StaticResource AppBgBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        FontFamily="{StaticResource JetBrainsMono}">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="34"
+                      ResizeBorderThickness="0"
+                      GlassFrameThickness="0"
+                      CornerRadius="0"
+                      UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <Border Background="{StaticResource AppBgBrush}"
+            BorderBrush="{StaticResource CardBorderBrush}"
+            BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="34"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Background="{StaticResource ChromeBgBrush}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0"
+                           Text="{Binding DialogTitle}"
+                           FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                           FontSize="12"
+                           Foreground="#CCCCCC"
+                           VerticalAlignment="Center"
+                           Margin="14,0,0,0"/>
+
+                <Button Grid.Column="1"
+                        Content="X"
+                        Command="{Binding CancelCommand}"
+                        Style="{StaticResource DialogCloseButtonStyle}"
+                        IsCancel="True"/>
+            </Grid>
+
+            <Border Grid.Row="1" Padding="20,16,20,20">
+                <StackPanel>
+                    <TextBlock Text="{Binding DialogTitle}"
+                               FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                               FontSize="18"
+                               Margin="0,0,0,14">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{StaticResource AccentBrightBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsWithdrawal}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource DangerTextBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="{loc:Translate SavingsTransferDialog_TypeLabel}" Style="{StaticResource FieldLabelStyle}"/>
+                            <ComboBox ItemsSource="{Binding AvailableTypes}"
+                                      SelectedItem="{Binding Type}"
+                                      Style="{StaticResource DarkComboBoxStyle}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock>
+                                            <TextBlock.Text>
+                                                <MultiBinding Converter="{StaticResource LocalizedValue}">
+                                                    <Binding/>
+                                                    <Binding Path="CurrentLanguage" Source="{x:Static loc:LocalizationService.Current}"/>
+                                                </MultiBinding>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="{loc:Translate SavingsTransferDialog_DateLabel}" Style="{StaticResource FieldLabelStyle}"/>
+                            <DatePicker SelectedDate="{Binding Date}"
+                                        FirstDayOfWeek="Monday"
+                                        Style="{StaticResource DarkDatePickerStyle}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Margin="0,0,0,12">
+                        <TextBlock Text="{loc:Translate SavingsTransferDialog_TargetLabel}" Style="{StaticResource FieldLabelStyle}"/>
+                        <ComboBox ItemsSource="{Binding TargetOptions}"
+                                  SelectedItem="{Binding SelectedTarget}"
+                                  DisplayMemberPath="Label"
+                                  Style="{StaticResource DarkComboBoxStyle}"/>
+                        <TextBlock Text="{Binding AvailableBalanceHint}"
+                                   FontSize="11"
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   Margin="2,5,0,0"/>
+                    </StackPanel>
+
+                    <StackPanel Margin="0,0,0,12">
+                        <TextBlock Text="{loc:Translate SavingsTransferDialog_AmountLabel}" Style="{StaticResource FieldLabelStyle}"/>
+                        <TextBox Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}"
+                                 Style="{StaticResource DarkTextBoxStyle}"/>
+                    </StackPanel>
+
+                    <StackPanel Margin="0,0,0,14">
+                        <TextBlock Text="{loc:Translate SavingsTransferDialog_NotesLabel}" Style="{StaticResource FieldLabelStyle}"/>
+                        <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
+                                 Style="{StaticResource DarkTextBoxStyle}"/>
+                    </StackPanel>
+
+                    <Border Background="#3B1A1A"
+                            BorderBrush="{StaticResource DangerBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10,8"
+                            Margin="0,0,0,14"
+                            Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding ErrorMessage}"
+                                   Foreground="{StaticResource DangerTextBrush}"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"/>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="{loc:Translate Common_Cancel}"
+                                Command="{Binding CancelCommand}"
+                                Style="{StaticResource DialogActionButtonStyle}"
+                                Background="#2E2E2E"
+                                Foreground="#D0D0D0"
+                                Margin="0,0,10,0"/>
+                        <Button Content="{loc:Translate Common_Save}"
+                                Command="{Binding SaveCommand}"
+                                IsDefault="True">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource DialogActionButtonStyle}">
+                                    <Setter Property="Background" Value="{StaticResource AccentDarkBrush}"/>
+                                    <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsWithdrawal}" Value="True">
+                                            <Setter Property="Background" Value="{StaticResource DangerBgBrush}"/>
+                                            <Setter Property="Foreground" Value="{StaticResource DangerTextBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
+

@@ -11,6 +11,8 @@ public sealed class InvestmentsDbContext : DbContext
     public DbSet<MarketPriceEntry> MarketPrices => Set<MarketPriceEntry>();
     public DbSet<FxRateEntry> FxRates => Set<FxRateEntry>();
     public DbSet<CashFlowItem> CashFlowItems => Set<CashFlowItem>();
+    public DbSet<SavingsGoal> SavingsGoals => Set<SavingsGoal>();
+    public DbSet<SavingsTransaction> SavingsTransactions => Set<SavingsTransaction>();
 
     public InvestmentsDbContext(DbContextOptions<InvestmentsDbContext> options)
         : base(options)
@@ -92,6 +94,46 @@ public sealed class InvestmentsDbContext : DbContext
 
             entity.HasIndex(e => new { e.Kind, e.Year, e.Month, e.SortOrder })
                 .HasDatabaseName("IX_cash_flow_items_period");
+        });
+
+        modelBuilder.Entity<SavingsGoal>(entity =>
+        {
+            entity.ToTable("savings_goals");
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(e => e.Name).HasColumnName("name").HasMaxLength(128).IsRequired();
+            entity.Property(e => e.TargetAmount).HasColumnName("target_amount").HasConversion(decimalToText).IsRequired();
+            entity.Property(e => e.PeriodType).HasColumnName("period_type").HasConversion<int>().IsRequired();
+            entity.Property(e => e.StartDate).HasColumnName("start_date").HasConversion(dateOnlyToIso).IsRequired();
+            entity.Property(e => e.TargetDate).HasColumnName("target_date").HasConversion(dateOnlyToIso).IsRequired();
+            entity.Property(e => e.ColorHex).HasColumnName("color_hex").HasMaxLength(16).IsRequired();
+            entity.Property(e => e.Notes).HasColumnName("notes").HasMaxLength(256).IsRequired();
+            entity.Property(e => e.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+
+            entity.HasIndex(e => e.TargetDate).HasDatabaseName("IX_savings_goals_target_date");
+        });
+
+        modelBuilder.Entity<SavingsTransaction>(entity =>
+        {
+            entity.ToTable("savings_transactions");
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
+            entity.Property(e => e.Date).HasColumnName("tx_date").HasConversion(dateOnlyToIso).IsRequired();
+            entity.Property(e => e.Type).HasColumnName("tx_type").HasConversion<int>().IsRequired();
+            entity.Property(e => e.Amount).HasColumnName("amount").HasConversion(decimalToText).IsRequired();
+            entity.Property(e => e.GoalId).HasColumnName("goal_id");
+            entity.Property(e => e.Notes).HasColumnName("notes").HasMaxLength(256).IsRequired();
+            entity.Property(e => e.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+
+            entity.HasOne<SavingsGoal>()
+                .WithMany()
+                .HasForeignKey(e => e.GoalId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(e => new { e.Date, e.Id }).HasDatabaseName("IX_savings_transactions_date");
+            entity.HasIndex(e => e.GoalId).HasDatabaseName("IX_savings_transactions_goal_id");
         });
     }
 }
