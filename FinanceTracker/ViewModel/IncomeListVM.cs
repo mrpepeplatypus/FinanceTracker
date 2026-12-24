@@ -1,5 +1,6 @@
 ﻿using FinanceTracker.Core.Data;
 using FinanceTracker.Core.Domain;
+using FinanceTracker.Currency;
 using FinanceTracker.Localization;
 using FinanceTracker.Services;
 
@@ -10,7 +11,8 @@ public sealed class IncomeListVM : CashFlowViewModel
     public IncomeListVM(
         ICashFlowRepository repository,
         IDialogService dialogService,
-        ILocalizationService? localization = null)
+        ILocalizationService? localization = null,
+        ICurrencyService? currency = null)
         : base(
             repository,
             dialogService,
@@ -22,7 +24,8 @@ public sealed class IncomeListVM : CashFlowViewModel
             valueColorHex: "#4CAF50",
             defaultCategoryNameKey: LocalizationKeys.IncomesDefaultCategory,
             seedCategoryNameKeys: new[] { LocalizationKeys.IncomesSeedJob, LocalizationKeys.IncomesSeedFreelancing },
-            localization: localization)
+            localization: localization,
+            currency: currency)
     {
     }
 }

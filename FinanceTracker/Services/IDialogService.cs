@@ -4,7 +4,7 @@ namespace FinanceTracker.Services;
 
 public sealed record PriceOverrideDialogResult(MarketPriceEntry? UpdatedPrice, bool ClearOverride);
 
-public sealed record SavingsTransferTargetOption(int? GoalId, string Label, decimal AvailableBalance);
+public sealed record SavingsTransferTargetOption(int GoalId, string Label, decimal AvailableBalance);
 
 public interface IDialogService
 {

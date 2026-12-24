@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using FinanceTracker.Core.Data;
 using FinanceTracker.Core.Domain;
 using FinanceTracker.Core.Services;
+using FinanceTracker.Currency;
 using FinanceTracker.Localization;
 using FinanceTracker.Services;
 using LiveChartsCore;
@@ -60,6 +61,7 @@ public partial class InvestmentsViewModel : ObservableObject
     private readonly IMarketDataService? _marketDataService;
     private readonly IFxRateService? _fxRateService;
     private readonly ILocalizationService _localization;
+    private readonly ICurrencyService _currency;
 
     private List<InvestmentTransaction> _allTransactions = new();
     private Dictionary<string, MarketPriceEntry> _marketPrices = new(StringComparer.OrdinalIgnoreCase);
@@ -169,7 +171,8 @@ public partial class InvestmentsViewModel : ObservableObject
         IDialogService dialogService,
         IMarketDataService? marketDataService = null,
         IFxRateService? fxRateService = null,
-        ILocalizationService? localization = null)
+        ILocalizationService? localization = null,
+        ICurrencyService? currency = null)
     {
         _repository = repository;
         _calculator = calculator;
@@ -177,12 +180,24 @@ public partial class InvestmentsViewModel : ObservableObject
         _marketDataService = marketDataService;
         _fxRateService = fxRateService;
         _localization = localization ?? LocalizationService.Current;
+        _currency = currency ?? CurrencyService.Current;
         _localization.LanguageChanged += OnLanguageChanged;
+        _currency.CurrencyChanged += OnCurrencyChanged;
     }
 
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
         OnPropertyChanged(nameof(RefreshButtonLabel));
+        if (_statusFormatter is not null)
+        {
+            StatusMessage = _statusFormatter();
+        }
+
+        RebuildAllocationChart();
+    }
+
+    private void OnCurrencyChanged(object? sender, EventArgs e)
+    {
         if (_statusFormatter is not null)
         {
             StatusMessage = _statusFormatter();
@@ -240,6 +255,7 @@ public partial class InvestmentsViewModel : ObservableObject
         {
             bool anySuccess = false;
             bool fxUpdated = false;
+            bool fxNetworkFailed = false;
             IReadOnlyDictionary<string, decimal>? latestNbpRates = null;
 
             if (_fxRateService is not null)
@@ -252,11 +268,12 @@ public partial class InvestmentsViewModel : ObservableObject
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
                 {
-                    // Continue to quotes so a transient NBP failure does not block price updates.
+                    fxNetworkFailed = true;
                 }
             }
 
             int fetchedPrices = 0;
+            int expectedAutoPrices = 0;
             int skippedManual = 0;
             var missingTickers = new List<string>();
             bool quoteNetworkFailed = false;
@@ -274,6 +291,8 @@ public partial class InvestmentsViewModel : ObservableObject
 
                     tickersToFetch.Add(ticker);
                 }
+
+                expectedAutoPrices = tickersToFetch.Count;
 
                 if (tickersToFetch.Count > 0)
                 {
@@ -299,6 +318,13 @@ public partial class InvestmentsViewModel : ObservableObject
                     var results = await Task.WhenAll(quoteTasks);
                     foreach (var item in results)
                     {
+                        if (_marketPrices.TryGetValue(item.Ticker, out var currentEntry) && currentEntry.IsManualOverride)
+                        {
+                            skippedManual++;
+                            expectedAutoPrices = Math.Max(0, expectedAutoPrices - 1);
+                            continue;
+                        }
+
                         if (item.Failed)
                         {
                             quoteNetworkFailed = true;
@@ -336,7 +362,6 @@ public partial class InvestmentsViewModel : ObservableObject
                 RecalculatePortfolio();
             }
 
-            int expectedAutoPrices = Holdings.Count - skippedManual;
             var missingSnapshot = missingTickers.ToList();
             string timestamp = DateTime.Now.ToString("HH:mm");
             SetStatus(() => BuildRefreshStatusMessage(
@@ -346,6 +371,7 @@ public partial class InvestmentsViewModel : ObservableObject
                 missingSnapshot,
                 fxUpdated,
                 quoteNetworkFailed,
+                fxNetworkFailed,
                 anySuccess,
                 timestamp));
         }
@@ -485,6 +511,13 @@ public partial class InvestmentsViewModel : ObservableObject
             }
 
             await SeedFxRateIfMissingAsync(updated);
+            if (updated.Type == InvestmentTxType.Buy &&
+                !string.IsNullOrEmpty(updated.Ticker) &&
+                !_marketPrices.ContainsKey(updated.Ticker))
+            {
+                await TryFetchLiveQuoteForTickerAsync(updated.Ticker);
+            }
+
             RecalculatePortfolio();
             int updatedId = updated.Id;
             SetStatus(() => _localization.Format(LocalizationKeys.InvestmentsStatusUpdatedTx, updatedId));
@@ -514,9 +547,18 @@ public partial class InvestmentsViewModel : ObservableObject
             return;
         }
 
-        string FormatDeleteLabel() => string.IsNullOrEmpty(target.Ticker)
-            ? $"{_localization.FormatTransactionType(target.Type)} ({target.TotalPln.ToString("N2", _localization.CurrentCulture)} zł)"
-            : $"{_localization.FormatTransactionType(target.Type)} {target.Ticker} ({target.Quantity.ToString("0.####", _localization.CurrentCulture)})";
+        string FormatDeleteLabel()
+        {
+            string typeLabel = _localization.FormatTransactionType(target.Type);
+            if (string.IsNullOrEmpty(target.Ticker))
+            {
+                return $"{typeLabel} ({_currency.FormatAmount(target.TotalPln, _localization.CurrentCulture)})";
+            }
+
+            return target.Type is InvestmentTxType.Buy or InvestmentTxType.Sell
+                ? $"{typeLabel} {target.Ticker} ({target.Quantity.ToString("0.####", _localization.CurrentCulture)})"
+                : $"{typeLabel} {target.Ticker} ({_currency.FormatAmount(target.TotalPln, _localization.CurrentCulture)})";
+        }
 
         string confirmTitle = _localization.GetString(LocalizationKeys.InvestmentsDeleteConfirmTitle);
         string confirmMessage = _localization.Format(LocalizationKeys.InvestmentsDeleteConfirmMessage, FormatDeleteLabel());
@@ -594,6 +636,7 @@ public partial class InvestmentsViewModel : ObservableObject
             {
                 await _repository.UpsertMarketPriceAsync(dialogResult.UpdatedPrice);
                 _marketPrices[dialogResult.UpdatedPrice.Ticker] = dialogResult.UpdatedPrice;
+                await EnsureQuoteCurrencyFxAsync(dialogResult.UpdatedPrice.Currency, null);
                 RecalculatePortfolio();
                 var updatedPrice = dialogResult.UpdatedPrice;
                 SetStatus(() => _localization.Format(
@@ -770,14 +813,23 @@ public partial class InvestmentsViewModel : ObservableObject
         List<string> missingTickers,
         bool fxUpdated,
         bool quoteNetworkFailed,
+        bool fxNetworkFailed,
         bool anySuccess,
         string timestamp)
     {
         if (!anySuccess)
         {
-            return missingTickers.Count > 0 && !quoteNetworkFailed
-                ? _localization.Format(LocalizationKeys.InvestmentsStatusNoLiveQuotes, string.Join(", ", missingTickers))
-                : _localization.GetString(LocalizationKeys.InvestmentsStatusOfflineCached);
+            if (missingTickers.Count > 0 && !quoteNetworkFailed)
+            {
+                return _localization.Format(LocalizationKeys.InvestmentsStatusNoLiveQuotes, string.Join(", ", missingTickers));
+            }
+
+            if (skippedManual > 0 && expectedAutoPrices == 0 && !quoteNetworkFailed && !fxNetworkFailed)
+            {
+                return $"{_localization.Format(LocalizationKeys.InvestmentsStatusManualKept, skippedManual)} • {timestamp}";
+            }
+
+            return _localization.GetString(LocalizationKeys.InvestmentsStatusOfflineCached);
         }
 
         var parts = new List<string>();
@@ -908,7 +960,10 @@ public partial class InvestmentsViewModel : ObservableObject
 
                 if (AvailableCashPln > 0m)
                 {
-                    slices.Add((_localization.GetString(LocalizationKeys.InvestmentsCashPlnSlice), AvailableCashPln, AssetClassColors[AssetClass.Cash]));
+                    slices.Add((
+                        _localization.Format(LocalizationKeys.InvestmentsCashPlnSlice, _currency.Code),
+                        AvailableCashPln,
+                        AssetClassColors[AssetClass.Cash]));
                 }
                 break;
 
@@ -921,14 +976,15 @@ public partial class InvestmentsViewModel : ObservableObject
 
                 if (AvailableCashPln > 0m)
                 {
-                    int plnIdx = byCurrency.FindIndex(x => x.Currency == "PLN");
-                    if (plnIdx >= 0)
+                    string cashCode = _currency.Code;
+                    int cashIdx = byCurrency.FindIndex(x => string.Equals(x.Currency, cashCode, StringComparison.OrdinalIgnoreCase));
+                    if (cashIdx >= 0)
                     {
-                        byCurrency[plnIdx] = ("PLN", byCurrency[plnIdx].Value + AvailableCashPln);
+                        byCurrency[cashIdx] = (cashCode, byCurrency[cashIdx].Value + AvailableCashPln);
                     }
                     else
                     {
-                        byCurrency.Add(("PLN", AvailableCashPln));
+                        byCurrency.Add((cashCode, AvailableCashPln));
                     }
                 }
 
@@ -959,7 +1015,8 @@ public partial class InvestmentsViewModel : ObservableObject
                 InnerRadius = 56,
                 HoverPushout = 6,
                 Fill = new SolidColorPaint(SKColor.Parse(slice.ColorHex)),
-                Stroke = new SolidColorPaint(SKColor.Parse("#1A1A1A"), 2)
+                Stroke = new SolidColorPaint(SKColor.Parse("#1A1A1A"), 2),
+                ToolTipLabelFormatter = point => _currency.FormatAmount((decimal)point.Coordinate.PrimaryValue, _localization.CurrentCulture)
             });
         }
 

@@ -142,6 +142,7 @@ public sealed class LocalizationService : ILocalizationService
         SavingsPeriodType.Quarterly => GetString(LocalizationKeys.SavingsPeriodQuarterly),
         SavingsPeriodType.Yearly => GetString(LocalizationKeys.SavingsPeriodYearly),
         SavingsPeriodType.Custom => GetString(LocalizationKeys.SavingsPeriodCustom),
+        SavingsPeriodType.Indefinite => GetString(LocalizationKeys.SavingsPeriodIndefinite),
         _ => periodType.ToString()
     };
 

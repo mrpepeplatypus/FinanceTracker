@@ -6,16 +6,16 @@ public sealed record SavingsGoalProgress(
     decimal RemainingAmount,
     decimal CompletionRatio,
     decimal ClampedProgressPercent,
-    int DaysRemaining,
-    int TotalPeriodDays,
+    int? DaysRemaining,
+    int? TotalPeriodDays,
     bool IsCompleted,
-    bool IsOverdue);
+    bool IsOverdue,
+    bool IsIndefinite);
 
 public sealed record SavingsSummary(
-    decimal TotalBalancePln,
-    decimal AllocatedToGoalsPln,
-    decimal UnallocatedBalancePln,
+    decimal TotalSavedPln,
     decimal TotalGoalsTargetPln,
+    decimal TotalRemainingPln,
     decimal OverallCompletionRatio,
     decimal MonthlyDepositsPln,
     decimal MonthlyWithdrawalsPln,
@@ -26,4 +26,3 @@ public sealed record SavingsSummary(
 public sealed record SavingsSnapshot(
     SavingsSummary Summary,
     IReadOnlyList<SavingsGoalProgress> GoalProgress);
-

@@ -6,6 +6,7 @@
              xmlns:lvc2="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
              xmlns:vm="clr-namespace:FinanceTracker.ViewModel"
              xmlns:loc="clr-namespace:FinanceTracker.Localization"
+             xmlns:curr="clr-namespace:FinanceTracker.Currency"
              mc:Ignorable="d"
              d:DesignHeight="720" d:DesignWidth="1040"
              FontFamily="{StaticResource JetBrainsMono}"
@@ -164,12 +165,13 @@
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="{loc:Translate Savings_RemoveMoney}"
-                            Command="{Binding WithdrawFromAccountCommand}"
-                            IsEnabled="{Binding CanWithdrawFromAccount}"
+                            Command="{Binding WithdrawMoneyCommand}"
+                            IsEnabled="{Binding CanWithdrawFromGoals}"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Margin="0,0,8,0"/>
                     <Button Content="{loc:Translate Savings_AddMoney}"
-                            Command="{Binding DepositToAccountCommand}"
+                            Command="{Binding DepositMoneyCommand}"
+                            IsEnabled="{Binding CanDepositToGoals}"
                             Style="{StaticResource SecondaryButtonStyle}"
                             BorderBrush="{StaticResource AccentBrush}"
                             Foreground="{StaticResource AccentBrightBrush}"
@@ -183,19 +185,19 @@
             <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,14">
                 <Border Style="{StaticResource KpiCardStyle}">
                     <StackPanel>
-                        <TextBlock Text="{loc:Translate Savings_AccountBalance}"
+                        <TextBlock Text="{loc:Translate Savings_TotalSaved}"
                                    FontSize="10"
                                    Foreground="#8E8E8E"/>
-                        <TextBlock Text="{Binding TotalBalancePln, StringFormat='{}{0:N2} zł'}"
+                        <TextBlock Text="{curr:CurrencyAmount TotalSavedPln}"
                                    FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                    FontSize="19"
                                    Foreground="#FFFFFF"
                                    Margin="0,6,0,4"/>
                         <TextBlock FontSize="11"
                                    Foreground="#9E9E9E">
-                            <Run Text="{loc:Translate Savings_UnallocatedPrefix}"/>
+                            <Run Text="{loc:Translate Savings_GoalRemainingPrefix}"/>
                             <Run Text=" "/>
-                            <Run Text="{Binding UnallocatedBalancePln, StringFormat='{}{0:N2} zł'}"/>
+                            <Run Text="{curr:CurrencyAmount TotalRemainingPln}"/>
                         </TextBlock>
                     </StackPanel>
                 </Border>
@@ -205,7 +207,7 @@
                         <TextBlock Text="{loc:Translate Savings_TotalGoalsTarget}"
                                    FontSize="10"
                                    Foreground="#8E8E8E"/>
-                        <TextBlock Text="{Binding TotalGoalsTargetPln, StringFormat='{}{0:N2} zł'}"
+                        <TextBlock Text="{curr:CurrencyAmount TotalGoalsTargetPln}"
                                    FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                    FontSize="19"
                                    Foreground="{StaticResource TextPrimaryBrush}"
@@ -226,12 +228,9 @@
                                    FontSize="19"
                                    Foreground="{StaticResource AccentBrush}"
                                    Margin="0,6,0,4"/>
-                        <TextBlock FontSize="11"
-                                   Foreground="#9E9E9E">
-                            <Run Text="{loc:Translate Savings_AllocatedPrefix}"/>
-                            <Run Text=" "/>
-                            <Run Text="{Binding AllocatedToGoalsPln, StringFormat='{}{0:N2} zł'}"/>
-                        </TextBlock>
+                        <TextBlock Text="{Binding OverallProgressSubtext}"
+                                   FontSize="11"
+                                   Foreground="#9E9E9E"/>
                     </StackPanel>
                 </Border>
 
@@ -240,7 +239,7 @@
                         <TextBlock Text="{loc:Translate Savings_MonthlyNet}"
                                    FontSize="10"
                                    Foreground="#8E8E8E"/>
-                        <TextBlock Text="{Binding MonthlyNetChangePln, StringFormat='{}{0:+#,##0.00;-#,##0.00;0.00} zł'}"
+                        <TextBlock Text="{curr:CurrencyAmount MonthlyNetChangePln, Format=Signed}"
                                    FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                    FontSize="19"
                                    Margin="0,6,0,4">
@@ -324,7 +323,7 @@
                                                        VerticalAlignment="Center"/>
 
                                             <TextBlock Grid.Column="2"
-                                                       Text="{Binding AmountPln, StringFormat='{}{0:N2} zł'}"
+                                                       Text="{curr:CurrencyAmount AmountPln}"
                                                        Foreground="#CCCCCC"
                                                        FontSize="12"
                                                        Margin="10,0"
@@ -514,7 +513,8 @@
                                                                        FontSize="11"
                                                                        Foreground="{StaticResource TextMutedBrush}"
                                                                        VerticalAlignment="Center"
-                                                                       Margin="0,0,10,0"/>
+                                                                       Margin="0,0,10,0"
+                                                                       Visibility="{Binding HasPeriodRange, Converter={StaticResource BoolToVis}}"/>
 
                                                             <TextBlock Text="{Binding PeriodStatusText}"
                                                                        FontSize="11"
@@ -563,9 +563,9 @@
                                                             <TextBlock FontSize="13"
                                                                        FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                                                        Foreground="#FFFFFF">
-                                                                <Run Text="{Binding SavedAmount, Mode=OneWay, StringFormat='{}{0:N2} zł'}"/>
+                                                                <Run Text="{curr:CurrencyAmount SavedAmount}"/>
                                                                 <Run Text=" / " Foreground="#777777"/>
-                                                                <Run Text="{Binding TargetAmount, Mode=OneWay, StringFormat='{}{0:N2} zł'}" Foreground="#B8B8B8"/>
+                                                                <Run Text="{curr:CurrencyAmount TargetAmount}" Foreground="#B8B8B8"/>
                                                             </TextBlock>
 
                                                             <TextBlock FontSize="11"
@@ -574,7 +574,7 @@
                                                                        Margin="12,0,0,1">
                                                                 <Run Text="{loc:Translate Savings_GoalRemainingPrefix}"/>
                                                                 <Run Text=" "/>
-                                                                <Run Text="{Binding RemainingAmount, Mode=OneWay, StringFormat='{}{0:N2} zł'}"/>
+                                                                <Run Text="{curr:CurrencyAmount RemainingAmount}"/>
                                                             </TextBlock>
                                                         </WrapPanel>
 
@@ -717,9 +717,9 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="{loc:Translate Savings_ColTarget}"
+                                <DataGridTextColumn Header="{loc:Translate Savings_ColGoal}"
                                                     Width="1.4*"
-                                                    Binding="{Binding TargetLabel}"/>
+                                                    Binding="{Binding GoalName}"/>
                                 <DataGridTextColumn Header="{loc:Translate Savings_ColNotes}"
                                                     Width="1.6*"
                                                     Binding="{Binding Notes}"/>

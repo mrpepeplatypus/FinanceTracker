@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Windows;
 using FinanceTracker.Core.Data;
 using FinanceTracker.Core.Services;
+using FinanceTracker.Currency;
 using FinanceTracker.Localization;
 using FinanceTracker.Services;
 using FinanceTracker.ViewModel;
@@ -67,9 +68,12 @@ public partial class App : Application
         var settingsStore = new JsonUserSettingsStore(Path.Combine(dataDir, "settings.json"));
         var localizationService = new LocalizationService(settingsStore);
         LocalizationService.SetCurrent(localizationService);
+        var currencyService = new CurrencyService(settingsStore);
+        CurrencyService.SetCurrent(currencyService);
 
         services.AddSingleton<IUserSettingsStore>(settingsStore);
         services.AddSingleton<ILocalizationService>(localizationService);
+        services.AddSingleton<ICurrencyService>(currencyService);
         services.AddSingleton<Func<InvestmentsDbContext>>(() => new InvestmentsDbContext(dbOptions));
         services.AddSingleton<IInvestmentRepository, SqliteInvestmentRepository>();
         services.AddSingleton<ICashFlowRepository, SqliteCashFlowRepository>();

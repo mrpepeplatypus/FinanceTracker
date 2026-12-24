@@ -59,12 +59,21 @@ public static class LocalizationKeys
     public const string OverviewPointStart = "Overview_PointStart";
     public const string OverviewPointNow = "Overview_PointNow";
     public const string OverviewLoadError = "Overview_LoadError";
+    public const string OverviewSavingsTitle = "Overview_SavingsTitle";
+    public const string OverviewSavingsTotalSavedLabel = "Overview_SavingsTotalSavedLabel";
+    public const string OverviewSavingsTargetLabel = "Overview_SavingsTargetLabel";
+    public const string OverviewSavingsCompletionLabel = "Overview_SavingsCompletionLabel";
+    public const string OverviewSavingsPeriodNetLabel = "Overview_SavingsPeriodNetLabel";
+    public const string OverviewSavingsRemainingPrefix = "Overview_SavingsRemainingPrefix";
+    public const string OverviewSavingsEmpty = "Overview_SavingsEmpty";
 
     public const string SettingsHeader = "Settings_Header";
     public const string SettingsSubtitle = "Settings_Subtitle";
     public const string SettingsGeneralSection = "Settings_GeneralSection";
     public const string SettingsLanguageLabel = "Settings_LanguageLabel";
     public const string SettingsLanguageDescription = "Settings_LanguageDescription";
+    public const string SettingsCurrencyLabel = "Settings_CurrencyLabel";
+    public const string SettingsCurrencyDescription = "Settings_CurrencyDescription";
 
     public const string CashFlowPreviousMonth = "CashFlow_PreviousMonth";
     public const string CashFlowNextMonth = "CashFlow_NextMonth";
@@ -244,16 +253,14 @@ public static class LocalizationKeys
     public const string SavingsAddMoney = "Savings_AddMoney";
     public const string SavingsRemoveMoney = "Savings_RemoveMoney";
     public const string SavingsAddGoal = "Savings_AddGoal";
-    public const string SavingsAccountBalance = "Savings_AccountBalance";
-    public const string SavingsUnallocatedPrefix = "Savings_UnallocatedPrefix";
+    public const string SavingsTotalSaved = "Savings_TotalSaved";
     public const string SavingsTotalGoalsTarget = "Savings_TotalGoalsTarget";
     public const string SavingsGoalsSummary = "Savings_GoalsSummary";
     public const string SavingsOverallCompletion = "Savings_OverallCompletion";
-    public const string SavingsAllocatedPrefix = "Savings_AllocatedPrefix";
+    public const string SavingsOverallProgressSubtext = "Savings_OverallProgressSubtext";
     public const string SavingsMonthlyNet = "Savings_MonthlyNet";
     public const string SavingsMonthlyBreakdown = "Savings_MonthlyBreakdown";
     public const string SavingsAllocationTitle = "Savings_AllocationTitle";
-    public const string SavingsUnallocatedSlice = "Savings_UnallocatedSlice";
     public const string SavingsEmptyAllocation = "Savings_EmptyAllocation";
     public const string SavingsTabGoals = "Savings_TabGoals";
     public const string SavingsTabHistory = "Savings_TabHistory";
@@ -262,6 +269,7 @@ public static class LocalizationKeys
     public const string SavingsFilterCompletedGoals = "Savings_FilterCompletedGoals";
     public const string SavingsGoalRemainingPrefix = "Savings_GoalRemainingPrefix";
     public const string SavingsGoalCompletedBadge = "Savings_GoalCompletedBadge";
+    public const string SavingsGoalNoDeadline = "Savings_GoalNoDeadline";
     public const string SavingsGoalDaysLeft = "Savings_GoalDaysLeft";
     public const string SavingsGoalDueToday = "Savings_GoalDueToday";
     public const string SavingsGoalOverdueDays = "Savings_GoalOverdueDays";
@@ -274,17 +282,17 @@ public static class LocalizationKeys
     public const string SavingsHistorySearchPlaceholder = "Savings_HistorySearchPlaceholder";
     public const string SavingsColDate = "Savings_ColDate";
     public const string SavingsColType = "Savings_ColType";
-    public const string SavingsColTarget = "Savings_ColTarget";
+    public const string SavingsColGoal = "Savings_ColGoal";
     public const string SavingsColNotes = "Savings_ColNotes";
     public const string SavingsColAmount = "Savings_ColAmount";
     public const string SavingsColActions = "Savings_ColActions";
-    public const string SavingsGeneralAccount = "Savings_GeneralAccount";
     public const string SavingsEmptyHistory = "Savings_EmptyHistory";
 
     public const string SavingsPeriodMonthly = "SavingsPeriod_Monthly";
     public const string SavingsPeriodQuarterly = "SavingsPeriod_Quarterly";
     public const string SavingsPeriodYearly = "SavingsPeriod_Yearly";
     public const string SavingsPeriodCustom = "SavingsPeriod_Custom";
+    public const string SavingsPeriodIndefinite = "SavingsPeriod_Indefinite";
     public const string SavingsTxDeposit = "SavingsTx_Deposit";
     public const string SavingsTxWithdrawal = "SavingsTx_Withdrawal";
 
@@ -313,7 +321,6 @@ public static class LocalizationKeys
     public const string SavingsTransferDialogErrorInvalidDate = "SavingsTransferDialog_ErrorInvalidDate";
     public const string SavingsTransferDialogErrorAmountPositive = "SavingsTransferDialog_ErrorAmountPositive";
     public const string SavingsTransferDialogErrorInsufficientGoal = "SavingsTransferDialog_ErrorInsufficientGoal";
-    public const string SavingsTransferDialogErrorInsufficientAccount = "SavingsTransferDialog_ErrorInsufficientAccount";
 
     public const string SavingsStatusLoaded = "Savings_StatusLoaded";
     public const string SavingsStatusLoadFailed = "Savings_StatusLoadFailed";

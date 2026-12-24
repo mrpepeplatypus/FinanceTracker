@@ -29,7 +29,7 @@ public sealed class NbpFxRateService : IFxRateService
         response.EnsureSuccessStatusCode();
 
         await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using JsonDocument doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+        using JsonDocument doc = await ParseJsonOrThrowHttpAsync(stream, cancellationToken);
 
         if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() == 0)
         {
@@ -115,7 +115,7 @@ public sealed class NbpFxRateService : IFxRateService
 
         response.EnsureSuccessStatusCode();
         await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using JsonDocument doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+        using JsonDocument doc = await ParseJsonOrThrowHttpAsync(stream, cancellationToken);
 
         if (!doc.RootElement.TryGetProperty("rates", out JsonElement rates) ||
             rates.ValueKind != JsonValueKind.Array ||
@@ -138,6 +138,20 @@ public sealed class NbpFxRateService : IFxRateService
         }
 
         return null;
+    }
+
+    private static async Task<JsonDocument> ParseJsonOrThrowHttpAsync(
+        Stream stream,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+        }
+        catch (JsonException ex)
+        {
+            throw new HttpRequestException("NBP API returned invalid JSON.", ex);
+        }
     }
 }
 

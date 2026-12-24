@@ -21,11 +21,15 @@ public sealed class SqliteSavingsRepository : ISavingsRepository
     public async Task<IReadOnlyList<SavingsGoal>> GetAllGoalsAsync(CancellationToken cancellationToken = default)
     {
         await using var db = _contextFactory();
-        return await db.SavingsGoals
+        var goals = await db.SavingsGoals
             .AsNoTracking()
-            .OrderBy(g => g.TargetDate)
-            .ThenBy(g => g.Id)
             .ToListAsync(cancellationToken);
+
+        return goals
+            .OrderBy(g => g.TargetDate.HasValue ? 0 : 1)
+            .ThenBy(g => g.TargetDate ?? DateOnly.MaxValue)
+            .ThenBy(g => g.Id)
+            .ToList();
     }
 
     public async Task<SavingsGoal> AddGoalAsync(SavingsGoal goal, CancellationToken cancellationToken = default)
@@ -73,10 +77,9 @@ public sealed class SqliteSavingsRepository : ISavingsRepository
             .Where(t => t.GoalId == goalId)
             .ToListAsync(cancellationToken);
 
-        // Preserve historical account balance by moving deleted goal funds to unallocated savings.
-        foreach (var item in linked)
+        if (linked.Count > 0)
         {
-            item.GoalId = null;
+            db.SavingsTransactions.RemoveRange(linked);
         }
 
         var existing = await db.SavingsGoals.FirstOrDefaultAsync(g => g.Id == goalId, cancellationToken);
@@ -133,6 +136,10 @@ public sealed class SqliteSavingsRepository : ISavingsRepository
         goal.Name = goal.Name?.Trim() ?? string.Empty;
         goal.ColorHex = string.IsNullOrWhiteSpace(goal.ColorHex) ? "#2ECC71" : goal.ColorHex.Trim();
         goal.Notes = goal.Notes?.Trim() ?? string.Empty;
+        if (goal.PeriodType == SavingsPeriodType.Indefinite)
+        {
+            goal.StartDate = null;
+            goal.TargetDate = null;
+        }
     }
 }
-

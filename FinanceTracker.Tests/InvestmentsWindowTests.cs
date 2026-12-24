@@ -1079,4 +1079,369 @@ public sealed class InvestmentsWindowTests
         Assert.Equal(1000m, vm.HoldingsMarketValuePln);
         Assert.Equal("Last Trade", Assert.Single(vm.Holdings).PriceSource);
     }
+
+    [Fact]
+    public void TransactionEditorViewModel_SellOnEmptyPortfolio_IsRejected()
+    {
+        var vm = new TransactionEditorViewModel(
+            existing: null,
+            knownTickers: Array.Empty<string>(),
+            fxRates: new Dictionary<string, decimal> { ["PLN"] = 1m },
+            heldQuantities: new Dictionary<string, decimal>());
+
+        vm.Type = InvestmentTxType.Sell;
+        vm.Ticker = "AAPL";
+        vm.QuantityText = "10";
+        vm.UnitPriceText = "100";
+        vm.SaveCommand.Execute(null);
+
+        Assert.Null(vm.Result);
+        Assert.True(vm.HasError);
+    }
+
+    [Fact]
+    public void TransactionEditorViewModel_EditFullCloseSellOnEmptyHoldings_CapsAtOriginalQuantity()
+    {
+        var existingSell = new InvestmentTransaction
+        {
+            Id = 9,
+            Date = new DateOnly(2026, 3, 1),
+            Type = InvestmentTxType.Sell,
+            Ticker = "AAPL",
+            AssetClass = AssetClass.Stock,
+            Quantity = 10m,
+            UnitPrice = 120m,
+            Currency = "PLN",
+            ExchangeRateToPln = 1m
+        };
+
+        var vm = new TransactionEditorViewModel(existingSell, heldQuantities: new Dictionary<string, decimal>());
+
+        vm.QuantityText = "12";
+        vm.SaveCommand.Execute(null);
+        Assert.Null(vm.Result);
+        Assert.True(vm.HasError);
+
+        vm.QuantityText = "10";
+        vm.SaveCommand.Execute(null);
+        Assert.NotNull(vm.Result);
+        Assert.Equal(10m, vm.Result.Quantity);
+    }
+
+    [Fact]
+    public void TransactionEditorViewModel_SwitchingForeignCurrencyToUncached_ClearsStaleFxRate()
+    {
+        var fxRates = new Dictionary<string, decimal> { ["EUR"] = 4.28m };
+        var vm = new TransactionEditorViewModel(fxRates: fxRates);
+
+        vm.Currency = "EUR";
+        Assert.Equal("4.28", vm.ExchangeRateText);
+
+        vm.Currency = "CHF";
+        Assert.Equal(string.Empty, vm.ExchangeRateText);
+    }
+
+    [Fact]
+    public async Task TransactionEditorViewModel_FetchMicroCapPrice_PreservesEightDecimalPrecision()
+    {
+        var marketService = new StubMarketDataService
+        {
+            HistoricalHandler = (_, _) => Task.FromResult<MarketQuote?>(
+                new MarketQuote("SHIB-USD", 0.000025m, "USD", AssetClass.Crypto, DateTime.UtcNow))
+        };
+        var vm = new TransactionEditorViewModel(marketDataService: marketService);
+        vm.Ticker = "SHIB-USD";
+
+        await vm.FetchQuoteCommand.ExecuteAsync(null);
+
+        Assert.True(DecimalInputParser.TryParse(vm.UnitPriceText, out decimal parsed));
+        Assert.Equal(0.000025m, parsed);
+    }
+
+    [Fact]
+    public void PriceOverrideViewModel_IncludesNonDefaultCurrencyInAvailableList()
+    {
+        var vm = new PriceOverrideViewModel("SHOP.TO", 120m, "cad", hasExistingOverride: false);
+
+        Assert.Equal("CAD", vm.Currency);
+        Assert.Contains("CAD", vm.AvailableCurrencies);
+    }
+
+    [Fact]
+    public async Task InvestmentsViewModel_ManualPriceInUncachedForeignCurrency_FetchesFxAndAppliesOverride()
+    {
+        var (conn, repo) = await CreateInMemoryRepoAsync();
+        await using var _ = conn;
+
+        await repo.AddTransactionAsync(new InvestmentTransaction
+        {
+            Date = new DateOnly(2026, 1, 1),
+            Type = InvestmentTxType.Buy,
+            Ticker = "AAPL",
+            AssetClass = AssetClass.Stock,
+            Quantity = 10m,
+            UnitPrice = 800m,
+            Currency = "PLN",
+            ExchangeRateToPln = 1m
+        });
+
+        var fxService = new StubFxRateService();
+        fxService.LatestRates["USD"] = 4.00m;
+        var dialog = new StubDialogService();
+        var vm = new InvestmentsViewModel(repo, new PortfolioCalculator(), dialog, fxRateService: fxService);
+        await vm.LoadAsync();
+
+        dialog.NextPriceResult = new PriceOverrideDialogResult(
+            new MarketPriceEntry { Ticker = "AAPL", Price = 250m, Currency = "USD", IsManualOverride = true },
+            ClearOverride: false);
+
+        await vm.UpdatePriceCommand.ExecuteAsync(vm.Holdings[0]);
+
+        var holding = Assert.Single(vm.Holdings);
+        Assert.Equal("Manual", holding.PriceSource);
+        Assert.Equal(1000m, holding.CurrentPricePln);
+        Assert.Equal(10000m, holding.MarketValuePln);
+    }
+
+    [Fact]
+    public void PortfolioCalculator_TotalProfitLossPercent_StableAcrossReinvestedProfitsWithdrawalsAndSmallRebuys()
+    {
+        var calc = new PortfolioCalculator();
+
+        // Deposited 10,000, grew to 15,000, reinvested full 15,000 -> +50% ROI on external capital.
+        var reinvested = new[]
+        {
+            new InvestmentTransaction { Id = 1, Date = new DateOnly(2026, 1, 1), Type = InvestmentTxType.Deposit, UnitPrice = 10000m },
+            new InvestmentTransaction { Id = 2, Date = new DateOnly(2026, 1, 2), Type = InvestmentTxType.Buy, Ticker = "A", AssetClass = AssetClass.Stock, Quantity = 100m, UnitPrice = 100m },
+            new InvestmentTransaction { Id = 3, Date = new DateOnly(2026, 2, 1), Type = InvestmentTxType.Sell, Ticker = "A", AssetClass = AssetClass.Stock, Quantity = 100m, UnitPrice = 150m },
+            new InvestmentTransaction { Id = 4, Date = new DateOnly(2026, 2, 2), Type = InvestmentTxType.Buy, Ticker = "B", AssetClass = AssetClass.Stock, Quantity = 150m, UnitPrice = 100m }
+        };
+        var reinvestedSnap = calc.Calculate(reinvested, new Dictionary<string, decimal> { ["B"] = 100m });
+        Assert.Equal(0.50m, reinvestedSnap.Summary.TotalProfitLossPercent);
+
+        // Deposited 10,000, made +5,000, withdrew 9,900 -> still +50%, not +5000%.
+        var withdrawn = new[]
+        {
+            new InvestmentTransaction { Id = 1, Date = new DateOnly(2026, 1, 1), Type = InvestmentTxType.Deposit, UnitPrice = 10000m },
+            new InvestmentTransaction { Id = 2, Date = new DateOnly(2026, 1, 2), Type = InvestmentTxType.Buy, Ticker = "A", AssetClass = AssetClass.Stock, Quantity = 100m, UnitPrice = 100m },
+            new InvestmentTransaction { Id = 3, Date = new DateOnly(2026, 2, 1), Type = InvestmentTxType.Sell, Ticker = "A", AssetClass = AssetClass.Stock, Quantity = 100m, UnitPrice = 150m },
+            new InvestmentTransaction { Id = 4, Date = new DateOnly(2026, 2, 2), Type = InvestmentTxType.Withdrawal, UnitPrice = 9900m }
+        };
+        var withdrawnSnap = calc.Calculate(withdrawn, new Dictionary<string, decimal>());
+        Assert.Equal(0.50m, withdrawnSnap.Summary.TotalProfitLossPercent);
+
+        // No deposits: 10,000 closed for +2,000, followed by small 500 open position -> +20%, not +400%.
+        var smallFollowUp = new[]
+        {
+            new InvestmentTransaction { Id = 1, Date = new DateOnly(2026, 1, 2), Type = InvestmentTxType.Buy, Ticker = "A", AssetClass = AssetClass.Stock, Quantity = 100m, UnitPrice = 100m },
+            new InvestmentTransaction { Id = 2, Date = new DateOnly(2026, 2, 1), Type = InvestmentTxType.Sell, Ticker = "A", AssetClass = AssetClass.Stock, Quantity = 100m, UnitPrice = 120m },
+            new InvestmentTransaction { Id = 3, Date = new DateOnly(2026, 2, 2), Type = InvestmentTxType.Buy, Ticker = "B", AssetClass = AssetClass.Stock, Quantity = 5m, UnitPrice = 100m }
+        };
+        var smallSnap = calc.Calculate(smallFollowUp, new Dictionary<string, decimal> { ["B"] = 100m });
+        Assert.Equal(0.20m, smallSnap.Summary.TotalProfitLossPercent);
+    }
+
+    [Fact]
+    public void PortfolioCalculator_ZeroFxOnForeignTransaction_DoesNotPolluteTxFxFallback()
+    {
+        var calc = new PortfolioCalculator();
+        var txs = new[]
+        {
+            new InvestmentTransaction { Id = 1, Date = new DateOnly(2026, 1, 1), Type = InvestmentTxType.Buy, Ticker = "AAPL", AssetClass = AssetClass.Stock, Quantity = 1m, UnitPrice = 100m, Currency = "USD", ExchangeRateToPln = 4.00m },
+            new InvestmentTransaction { Id = 2, Date = new DateOnly(2026, 2, 1), Type = InvestmentTxType.Dividend, Ticker = "AAPL", AssetClass = AssetClass.Stock, Quantity = 1m, UnitPrice = 1m, Currency = "USD", ExchangeRateToPln = 0m }
+        };
+
+        var prices = new Dictionary<string, MarketPriceEntry>
+        {
+            ["AAPL"] = new MarketPriceEntry { Ticker = "AAPL", Price = 100m, Currency = "USD" }
+        };
+
+        var snap = calc.Calculate(txs, prices, new Dictionary<string, decimal>());
+        Assert.Equal(400m, Assert.Single(snap.Holdings).CurrentPricePln);
+    }
+
+    [Fact]
+    public async Task InvestmentsViewModel_InFlightRefresh_DoesNotOverwriteFreshManualOverride()
+    {
+        var (conn, repo) = await CreateInMemoryRepoAsync();
+        await using var _ = conn;
+
+        await repo.AddTransactionAsync(new InvestmentTransaction
+        {
+            Date = new DateOnly(2026, 1, 1),
+            Type = InvestmentTxType.Buy,
+            Ticker = "SPYL.DE",
+            AssetClass = AssetClass.Etf,
+            Quantity = 10m,
+            UnitPrice = 50m,
+            Currency = "PLN"
+        });
+
+        var gate = new TaskCompletionSource<MarketQuote?>();
+        var marketService = new StubMarketDataService { QuoteHandler = _ => gate.Task };
+        var dialog = new StubDialogService();
+        var vm = new InvestmentsViewModel(repo, new PortfolioCalculator(), dialog, marketDataService: marketService);
+        await vm.LoadAsync();
+
+        var refreshTask = vm.RefreshMarketDataCommand.ExecuteAsync(null);
+
+        dialog.NextPriceResult = new PriceOverrideDialogResult(
+            new MarketPriceEntry { Ticker = "SPYL.DE", Price = 77m, Currency = "PLN", IsManualOverride = true },
+            ClearOverride: false);
+        await vm.UpdatePriceCommand.ExecuteAsync(vm.Holdings[0]);
+
+        gate.SetResult(new MarketQuote("SPYL.DE", 60m, "PLN", AssetClass.Etf, DateTime.UtcNow));
+        await refreshTask;
+
+        var holding = Assert.Single(vm.Holdings);
+        Assert.Equal("Manual", holding.PriceSource);
+        Assert.Equal(77m, holding.CurrentPricePln);
+    }
+
+    [Fact]
+    public async Task InvestmentsViewModel_RefreshWithFxOnlyService_DoesNotReportZeroOfNPrices()
+    {
+        var (conn, repo) = await CreateInMemoryRepoAsync();
+        await using var _ = conn;
+
+        await repo.AddTransactionAsync(new InvestmentTransaction
+        {
+            Date = new DateOnly(2026, 1, 1),
+            Type = InvestmentTxType.Buy,
+            Ticker = "SPYL.DE",
+            AssetClass = AssetClass.Etf,
+            Quantity = 10m,
+            UnitPrice = 12m,
+            Currency = "EUR",
+            ExchangeRateToPln = 4.2m
+        });
+
+        var fxService = new StubFxRateService();
+        fxService.LatestRates["EUR"] = 4.30m;
+        var vm = new InvestmentsViewModel(repo, new PortfolioCalculator(), new StubDialogService(), marketDataService: null, fxRateService: fxService);
+        await vm.LoadAsync();
+        await vm.RefreshMarketDataCommand.ExecuteAsync(null);
+
+        Assert.DoesNotContain("Prices 0/", vm.StatusMessage);
+        Assert.Contains("NBP FX", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task InvestmentsViewModel_DeleteDividendWithTicker_DisplaysAmountInsteadOfQuantityOne()
+    {
+        var (conn, repo) = await CreateInMemoryRepoAsync();
+        await using var _ = conn;
+
+        await repo.AddTransactionAsync(new InvestmentTransaction
+        {
+            Date = new DateOnly(2026, 6, 1),
+            Type = InvestmentTxType.Dividend,
+            Ticker = "ORLEN.WA",
+            AssetClass = AssetClass.Stock,
+            Quantity = 1m,
+            UnitPrice = 200m,
+            Tax = 38m,
+            Currency = "PLN"
+        });
+
+        var dialog = new StubDialogService { NextConfirmResult = false };
+        var vm = new InvestmentsViewModel(repo, new PortfolioCalculator(), dialog);
+        await vm.LoadAsync();
+
+        await vm.DeleteTransactionCommand.ExecuteAsync(vm.LedgerTransactions[0]);
+
+        Assert.NotNull(dialog.LastConfirmMessage);
+        Assert.DoesNotContain("(1)", dialog.LastConfirmMessage);
+        Assert.Contains("162", dialog.LastConfirmMessage);
+    }
+
+    [Fact]
+    public async Task InvestmentsViewModel_EditTransactionTicker_FetchesLiveQuoteForNewTicker()
+    {
+        var (conn, repo) = await CreateInMemoryRepoAsync();
+        await using var _ = conn;
+
+        var original = await repo.AddTransactionAsync(new InvestmentTransaction
+        {
+            Date = new DateOnly(2026, 1, 10),
+            Type = InvestmentTxType.Buy,
+            Ticker = "TYPO",
+            AssetClass = AssetClass.Etf,
+            Quantity = 10m,
+            UnitPrice = 50m,
+            Currency = "PLN",
+            ExchangeRateToPln = 1m
+        });
+
+        var marketService = new StubMarketDataService();
+        marketService.Quotes["SPYL.DE"] = new MarketQuote("SPYL.DE", 62m, "PLN", AssetClass.Etf, DateTime.UtcNow);
+        var dialog = new StubDialogService
+        {
+            NextTransaction = new InvestmentTransaction
+            {
+                Id = original.Id,
+                Date = original.Date,
+                Type = InvestmentTxType.Buy,
+                Ticker = "SPYL.DE",
+                AssetClass = AssetClass.Etf,
+                Quantity = 10m,
+                UnitPrice = 50m,
+                Currency = "PLN",
+                ExchangeRateToPln = 1m
+            }
+        };
+
+        var vm = new InvestmentsViewModel(repo, new PortfolioCalculator(), dialog, marketDataService: marketService);
+        await vm.LoadAsync();
+        await vm.EditTransactionCommand.ExecuteAsync(vm.LedgerTransactions[0]);
+
+        var holding = Assert.Single(vm.Holdings);
+        Assert.Equal("SPYL.DE", holding.Ticker);
+        Assert.Equal("Live", holding.PriceSource);
+        Assert.Equal(62m, holding.CurrentPricePln);
+    }
+
+    [Fact]
+    public async Task YahooFinance_HistoricalBeforeIpo_ReturnsNullInsteadOfTodaysRegularMarketPrice()
+    {
+        const string preIpoPayload = """
+        {
+          "chart": {
+            "result": [
+              {
+                "meta": {
+                  "currency": "EUR",
+                  "symbol": "SPYL.DE",
+                  "instrumentType": "ETF",
+                  "regularMarketPrice": 15.50
+                }
+              }
+            ]
+          }
+        }
+        """;
+
+        var handler = new StubHttpMessageHandler(_ => JsonResponse(preIpoPayload));
+        var service = new YahooFinanceMarketDataService(new HttpClient(handler));
+
+        MarketQuote? quote = await service.GetHistoricalCloseAsync("SPYL.DE", new DateOnly(2020, 1, 15));
+
+        Assert.Null(quote);
+    }
+
+    [Fact]
+    public async Task YahooFinanceAndNbp_InvalidJsonResponse_ThrowsHttpRequestExceptionForGracefulHandling()
+    {
+        var htmlHandler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("<html>maintenance</html>", Encoding.UTF8, "text/html")
+        });
+
+        var yahoo = new YahooFinanceMarketDataService(new HttpClient(htmlHandler));
+        await Assert.ThrowsAsync<HttpRequestException>(() => yahoo.GetQuoteAsync("AAPL"));
+
+        var nbp = new NbpFxRateService(new HttpClient(htmlHandler));
+        await Assert.ThrowsAsync<HttpRequestException>(() => nbp.GetLatestRatesToPlnAsync());
+        await Assert.ThrowsAsync<HttpRequestException>(() => nbp.GetRateToPlnAsync("EUR", new DateOnly(2025, 6, 15)));
+    }
 }

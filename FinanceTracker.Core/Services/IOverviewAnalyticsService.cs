@@ -11,6 +11,9 @@ public interface IOverviewAnalyticsService
         IReadOnlyDictionary<string, decimal> currentFxRates,
         OverviewPeriod period,
         int chartYear,
-        DateOnly today);
+        DateOnly today,
+        IReadOnlyCollection<SavingsGoal>? savingsGoals = null,
+        IReadOnlyCollection<SavingsTransaction>? savingsTransactions = null,
+        DateOnly? selectedMonth = null);
 }
 

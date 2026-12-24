@@ -15,10 +15,14 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
         new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
 
     private readonly IPortfolioCalculator _portfolioCalculator;
+    private readonly ISavingsCalculator _savingsCalculator;
 
-    public OverviewAnalyticsService(IPortfolioCalculator portfolioCalculator)
+    public OverviewAnalyticsService(
+        IPortfolioCalculator portfolioCalculator,
+        ISavingsCalculator? savingsCalculator = null)
     {
         _portfolioCalculator = portfolioCalculator;
+        _savingsCalculator = savingsCalculator ?? new SavingsCalculator();
     }
 
     public OverviewSnapshot BuildSnapshot(
@@ -28,9 +32,12 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
         IReadOnlyDictionary<string, decimal> currentFxRates,
         OverviewPeriod period,
         int chartYear,
-        DateOnly today)
+        DateOnly today,
+        IReadOnlyCollection<SavingsGoal>? savingsGoals = null,
+        IReadOnlyCollection<SavingsTransaction>? savingsTransactions = null,
+        DateOnly? selectedMonth = null)
     {
-        (DateOnly? periodStart, DateOnly? periodEnd) = ResolvePeriodBounds(period, today);
+        (DateOnly? periodStart, DateOnly? periodEnd) = ResolvePeriodBounds(period, today, selectedMonth);
         int normalizedChartYear = Math.Clamp(chartYear, 1, 9999);
 
         var validCashFlow = cashFlowItems
@@ -82,6 +89,13 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
             periodEnd,
             today);
 
+        var savings = BuildSavingsSummary(
+            savingsGoals,
+            savingsTransactions,
+            periodStart,
+            periodEnd,
+            today);
+
         return new OverviewSnapshot(
             period,
             periodStart,
@@ -98,13 +112,23 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
             chartYearSpending,
             topSpendings,
             topIncomes,
-            investments);
+            investments,
+            savings);
     }
 
-    public static (DateOnly? Start, DateOnly? End) ResolvePeriodBounds(OverviewPeriod period, DateOnly today)
+    public static (DateOnly? Start, DateOnly? End) ResolvePeriodBounds(
+        OverviewPeriod period,
+        DateOnly today,
+        DateOnly? selectedMonth = null)
     {
         var currentMonthStart = new DateOnly(today.Year, today.Month, 1);
         var currentMonthEnd = EndOfMonth(today.Year, today.Month);
+
+        if (period == OverviewPeriod.Month && selectedMonth.HasValue)
+        {
+            var anchor = selectedMonth.Value;
+            return (new DateOnly(anchor.Year, anchor.Month, 1), EndOfMonth(anchor.Year, anchor.Month));
+        }
 
         return period switch
         {
@@ -289,12 +313,16 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
         int periodTxCount = transactions.Count(t => t.Date >= periodStart.Value && t.Date <= periodEnd.Value);
 
         // Historical checkpoints use last-trade valuation because SQLite stores only current market quotes.
+        bool useCurrentMarketPrices = periodEnd.Value >= new DateOnly(today.Year, today.Month, 1);
         var startSummary = beforePeriodTxs.Count > 0
             ? _portfolioCalculator.Calculate(beforePeriodTxs, EmptyPrices, EmptyFxRates).Summary
             : ZeroSummary();
 
         var endSummary = upToPeriodEndTxs.Count > 0
-            ? _portfolioCalculator.Calculate(upToPeriodEndTxs, currentPrices, currentFxRates).Summary
+            ? _portfolioCalculator.Calculate(
+                upToPeriodEndTxs,
+                useCurrentMarketPrices ? currentPrices : EmptyPrices,
+                useCurrentMarketPrices ? currentFxRates : EmptyFxRates).Summary
             : ZeroSummary();
 
         decimal startValuePln = startSummary.TotalPortfolioValuePln;
@@ -357,10 +385,10 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
         decimal endValuePln,
         DateOnly today)
     {
-        var currentMonthStart = new DateOnly(today.Year, today.Month, 1);
         var startMonth = new DateOnly(periodStart.Year, periodStart.Month, 1);
+        var endMonth = new DateOnly(periodEnd.Year, periodEnd.Month, 1);
 
-        if (startMonth == currentMonthStart)
+        if (startMonth == endMonth)
         {
             return BuildSingleMonthHistory(
                 transactions,
@@ -371,7 +399,7 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
                 today);
         }
 
-        var months = EnumerateMonths(startMonth, currentMonthStart);
+        var months = EnumerateMonths(startMonth, endMonth);
         var points = new List<WalletHistoryPoint>(months.Count);
 
         for (int i = 0; i < months.Count; i++)
@@ -418,7 +446,10 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
             new(periodStart, startValuePln, IsPeriodStartMarker: true, IsCurrentMarketSnapshot: false)
         };
 
-        DateOnly endMarkerDate = today >= periodStart && today <= periodEnd ? today : periodEnd;
+        bool isCurrentMonth = periodStart.Year == today.Year && periodStart.Month == today.Month;
+        DateOnly endMarkerDate = isCurrentMonth && today >= periodStart && today <= periodEnd
+            ? today
+            : periodEnd;
         var latestInPeriodTxDate = transactions
             .Where(t => t.Date >= periodStart && t.Date <= periodEnd)
             .Select(t => (DateOnly?)t.Date)
@@ -450,7 +481,7 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
             endMarkerDate,
             endValuePln,
             IsPeriodStartMarker: false,
-            IsCurrentMarketSnapshot: true));
+            IsCurrentMarketSnapshot: isCurrentMonth));
 
         return points;
     }
@@ -554,6 +585,77 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
 
         sampled.Add(months[^1]);
         return sampled;
+    }
+
+    private SavingsOverviewSummary BuildSavingsSummary(
+        IReadOnlyCollection<SavingsGoal>? savingsGoals,
+        IReadOnlyCollection<SavingsTransaction>? savingsTransactions,
+        DateOnly? periodStart,
+        DateOnly? periodEnd,
+        DateOnly today)
+    {
+        var goals = savingsGoals?.ToList() ?? new List<SavingsGoal>();
+        var transactions = savingsTransactions?.ToList() ?? new List<SavingsTransaction>();
+
+        if (goals.Count == 0)
+        {
+            return new SavingsOverviewSummary(
+                0m, 0m, 0m, 0m, 0m, 0m, 0m, 0, 0,
+                HasGoals: false,
+                Goals: Array.Empty<SavingsGoalOverviewItem>());
+        }
+
+        var snapshot = _savingsCalculator.Calculate(goals, transactions, today);
+        var summary = snapshot.Summary;
+
+        decimal periodDeposits = 0m;
+        decimal periodWithdrawals = 0m;
+        foreach (var tx in transactions)
+        {
+            bool inPeriod = periodStart is null || periodEnd is null ||
+                            (tx.Date >= periodStart.Value && tx.Date <= periodEnd.Value);
+            if (!inPeriod)
+            {
+                continue;
+            }
+
+            if (tx.Type == SavingsTxType.Deposit)
+            {
+                periodDeposits += tx.Amount;
+            }
+            else
+            {
+                periodWithdrawals += tx.Amount;
+            }
+        }
+
+        var items = snapshot.GoalProgress
+            .Select(p => new SavingsGoalOverviewItem(
+                p.Goal.Id,
+                p.Goal.Name,
+                p.SavedAmount,
+                p.Goal.TargetAmount,
+                p.CompletionRatio,
+                (double)p.ClampedProgressPercent,
+                p.Goal.ColorHex,
+                p.Goal.PeriodType,
+                p.IsCompleted,
+                p.IsOverdue,
+                p.IsIndefinite))
+            .ToList();
+
+        return new SavingsOverviewSummary(
+            summary.TotalSavedPln,
+            summary.TotalGoalsTargetPln,
+            summary.TotalRemainingPln,
+            summary.OverallCompletionRatio,
+            periodDeposits,
+            periodWithdrawals,
+            periodDeposits - periodWithdrawals,
+            summary.ActiveGoalsCount,
+            summary.CompletedGoalsCount,
+            HasGoals: true,
+            Goals: items);
     }
 
     private static DateOnly EndOfMonth(int year, int month) =>

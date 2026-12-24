@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FinanceTracker.Core.Domain;
+using FinanceTracker.Currency;
 using FinanceTracker.Localization;
 using FinanceTracker.Services;
 
@@ -9,6 +10,7 @@ namespace FinanceTracker.ViewModel;
 public partial class SavingsTransferViewModel : ObservableObject
 {
     private readonly ILocalizationService _localization;
+    private readonly ICurrencyService _currency;
 
     public IReadOnlyList<SavingsTxType> AvailableTypes { get; } = Enum.GetValues<SavingsTxType>();
     public IReadOnlyList<SavingsTransferTargetOption> TargetOptions { get; }
@@ -43,9 +45,13 @@ public partial class SavingsTransferViewModel : ObservableObject
             ? LocalizationKeys.SavingsTransferDialogWithdrawTitle
             : LocalizationKeys.SavingsTransferDialogDepositTitle);
 
+    public string AmountLabel => _localization.Format(
+        LocalizationKeys.SavingsTransferDialogAmountLabel,
+        _currency.Code);
+
     public string AvailableBalanceHint => _localization.Format(
         LocalizationKeys.SavingsTransferDialogAvailableHint,
-        SelectedTarget.AvailableBalance);
+        _currency.FormatAmount(SelectedTarget.AvailableBalance, _localization.CurrentCulture));
 
     public SavingsTransaction? Result { get; private set; }
 
@@ -56,15 +62,18 @@ public partial class SavingsTransferViewModel : ObservableObject
         IReadOnlyList<SavingsTransferTargetOption> targetOptions,
         int? preselectedGoalId = null,
         ILocalizationService? localization = null,
-        Func<DateOnly>? todayProvider = null)
+        Func<DateOnly>? todayProvider = null,
+        ICurrencyService? currency = null)
     {
         if (targetOptions.Count == 0)
         {
-            throw new ArgumentException("At least one target option is required.", nameof(targetOptions));
+            throw new ArgumentException("At least one goal option is required.", nameof(targetOptions));
         }
 
         _localization = localization ?? LocalizationService.Current;
+        _currency = currency ?? CurrencyService.Current;
         _localization.LanguageChanged += OnLanguageChanged;
+        _currency.CurrencyChanged += OnCurrencyChanged;
 
         TargetOptions = targetOptions;
         _type = initialType;
@@ -72,12 +81,21 @@ public partial class SavingsTransferViewModel : ObservableObject
         DateOnly today = todayProvider?.Invoke() ?? DateOnly.FromDateTime(DateTime.Today);
         _date = today.ToDateTime(TimeOnly.MinValue);
 
-        _selectedTarget = targetOptions.FirstOrDefault(t => t.GoalId == preselectedGoalId) ?? targetOptions[0];
+        _selectedTarget = preselectedGoalId.HasValue
+            ? targetOptions.FirstOrDefault(t => t.GoalId == preselectedGoalId.Value) ?? targetOptions[0]
+            : targetOptions[0];
     }
 
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
         OnPropertyChanged(nameof(DialogTitle));
+        OnPropertyChanged(nameof(AmountLabel));
+        OnPropertyChanged(nameof(AvailableBalanceHint));
+    }
+
+    private void OnCurrencyChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(AmountLabel));
         OnPropertyChanged(nameof(AvailableBalanceHint));
     }
 
@@ -100,16 +118,11 @@ public partial class SavingsTransferViewModel : ObservableObject
 
         if (Type == SavingsTxType.Withdrawal && amount > SelectedTarget.AvailableBalance)
         {
-            ErrorMessage = SelectedTarget.GoalId.HasValue
-                ? _localization.Format(
-                    LocalizationKeys.SavingsTransferDialogErrorInsufficientGoal,
-                    amount,
-                    SelectedTarget.Label,
-                    SelectedTarget.AvailableBalance)
-                : _localization.Format(
-                    LocalizationKeys.SavingsTransferDialogErrorInsufficientAccount,
-                    amount,
-                    SelectedTarget.AvailableBalance);
+            ErrorMessage = _localization.Format(
+                LocalizationKeys.SavingsTransferDialogErrorInsufficientGoal,
+                _currency.FormatAmount(amount, _localization.CurrentCulture),
+                SelectedTarget.Label,
+                _currency.FormatAmount(SelectedTarget.AvailableBalance, _localization.CurrentCulture));
             return;
         }
 
@@ -133,4 +146,3 @@ public partial class SavingsTransferViewModel : ObservableObject
         RequestClose?.Invoke(false);
     }
 }
-

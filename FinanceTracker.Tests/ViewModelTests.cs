@@ -416,7 +416,7 @@ public sealed class ViewModelTests
         var analytics = new OverviewAnalyticsService(calculator);
         var dialog = new StubDialogService();
 
-        var dashboardVm = new DashboardViewModel(cashFlowRepo, investmentRepo, analytics);
+        var dashboardVm = new DashboardViewModel(cashFlowRepo, investmentRepo, analytics, savingsRepo);
         var incomesVm = new IncomeListVM(cashFlowRepo, dialog);
         var spendingsVm = new SpendingsListVM(cashFlowRepo, dialog);
         var savingsVm = new SavingsViewModel(savingsRepo, new SavingsCalculator(), dialog);

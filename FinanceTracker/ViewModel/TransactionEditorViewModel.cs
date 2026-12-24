@@ -14,6 +14,7 @@ public partial class TransactionEditorViewModel : ObservableObject
     private readonly InvestmentTransaction? _original;
     private readonly Dictionary<string, decimal> _fxRates;
     private readonly Dictionary<string, decimal> _heldQuantities;
+    private readonly bool _validateHeldQuantities;
     private readonly IMarketDataService? _marketDataService;
     private readonly IFxRateService? _fxRateService;
     private readonly ILocalizationService _localization;
@@ -123,6 +124,7 @@ public partial class TransactionEditorViewModel : ObservableObject
         _fxRates = fxRates is not null
             ? new Dictionary<string, decimal>(fxRates, StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        _validateHeldQuantities = heldQuantities is not null;
         _heldQuantities = heldQuantities is not null
             ? new Dictionary<string, decimal>(heldQuantities, StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
@@ -175,7 +177,7 @@ public partial class TransactionEditorViewModel : ObservableObject
         {
             ExchangeRateText = DecimalInputParser.FormatEditable(cachedRate, "0.####");
         }
-        else if (string.Equals(ExchangeRateText.Trim(), "1", StringComparison.Ordinal))
+        else
         {
             ExchangeRateText = string.Empty;
         }
@@ -238,7 +240,7 @@ public partial class TransactionEditorViewModel : ObservableObject
             EnsureCurrencyAvailable(quote.Currency);
             Ticker = quote.Ticker;
             Currency = quote.Currency;
-            UnitPriceText = DecimalInputParser.FormatEditable(quote.Price, "0.####");
+            UnitPriceText = DecimalInputParser.FormatEditable(quote.Price);
 
             if (quote.SuggestedAssetClass.HasValue && !IsEditMode)
             {
@@ -390,7 +392,7 @@ public partial class TransactionEditorViewModel : ObservableObject
                 return;
             }
 
-            if (Type == InvestmentTxType.Sell && _heldQuantities.Count > 0)
+            if (Type == InvestmentTxType.Sell && _validateHeldQuantities)
             {
                 decimal availableQty = ResolveAvailableQuantityForSell(normalizedTicker);
                 if (quantity > availableQty)

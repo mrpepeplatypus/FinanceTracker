@@ -10,19 +10,13 @@ public sealed class SavingsCalculator : ISavingsCalculator
         DateOnly today)
     {
         var goalBalances = new Dictionary<int, decimal>();
-        decimal totalBalance = 0m;
         decimal monthlyDeposits = 0m;
         decimal monthlyWithdrawals = 0m;
 
         foreach (var tx in transactions)
         {
             decimal signedAmount = tx.Type == SavingsTxType.Deposit ? tx.Amount : -tx.Amount;
-            totalBalance += signedAmount;
-
-            if (tx.GoalId.HasValue)
-            {
-                goalBalances[tx.GoalId.Value] = goalBalances.GetValueOrDefault(tx.GoalId.Value) + signedAmount;
-            }
+            goalBalances[tx.GoalId] = goalBalances.GetValueOrDefault(tx.GoalId) + signedAmount;
 
             if (tx.Date.Year == today.Year && tx.Date.Month == today.Month)
             {
@@ -38,28 +32,39 @@ public sealed class SavingsCalculator : ISavingsCalculator
         }
 
         var progressList = new List<SavingsGoalProgress>(goals.Count);
-        decimal allocatedToGoals = 0m;
+        decimal totalSaved = 0m;
         decimal totalGoalsTarget = 0m;
+        decimal totalRemaining = 0m;
         decimal cappedProgressSum = 0m;
         int completedCount = 0;
 
         foreach (var goal in goals)
         {
             decimal saved = goalBalances.GetValueOrDefault(goal.Id);
-            allocatedToGoals += saved;
+            totalSaved += saved;
 
             decimal positiveSaved = Math.Max(0m, saved);
             decimal target = Math.Max(0m, goal.TargetAmount);
             totalGoalsTarget += target;
 
             decimal remaining = Math.Max(0m, target - positiveSaved);
+            totalRemaining += remaining;
+
             decimal ratio = target > 0m ? positiveSaved / target : 0m;
             decimal clampedPercent = Math.Clamp(ratio * 100m, 0m, 100m);
             bool isCompleted = target > 0m && saved >= target;
 
-            int daysRemaining = goal.TargetDate.DayNumber - today.DayNumber;
-            int totalPeriodDays = Math.Max(1, goal.TargetDate.DayNumber - goal.StartDate.DayNumber);
-            bool isOverdue = !isCompleted && daysRemaining < 0;
+            bool isIndefinite = goal.PeriodType == SavingsPeriodType.Indefinite ||
+                                !goal.StartDate.HasValue ||
+                                !goal.TargetDate.HasValue;
+
+            int? daysRemaining = isIndefinite
+                ? null
+                : goal.TargetDate!.Value.DayNumber - today.DayNumber;
+            int? totalPeriodDays = isIndefinite
+                ? null
+                : Math.Max(1, goal.TargetDate!.Value.DayNumber - goal.StartDate!.Value.DayNumber);
+            bool isOverdue = !isCompleted && daysRemaining.HasValue && daysRemaining.Value < 0;
 
             if (isCompleted)
             {
@@ -80,17 +85,16 @@ public sealed class SavingsCalculator : ISavingsCalculator
                 daysRemaining,
                 totalPeriodDays,
                 isCompleted,
-                isOverdue));
+                isOverdue,
+                isIndefinite));
         }
 
-        decimal unallocated = totalBalance - allocatedToGoals;
         decimal overallCompletion = totalGoalsTarget > 0m ? cappedProgressSum / totalGoalsTarget : 0m;
 
         var summary = new SavingsSummary(
-            totalBalance,
-            allocatedToGoals,
-            unallocated,
+            totalSaved,
             totalGoalsTarget,
+            totalRemaining,
             overallCompletion,
             monthlyDeposits,
             monthlyWithdrawals,
@@ -101,4 +105,3 @@ public sealed class SavingsCalculator : ISavingsCalculator
         return new SavingsSnapshot(summary, progressList);
     }
 }
-

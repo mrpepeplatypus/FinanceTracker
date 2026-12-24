@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FinanceTracker.Core.Domain;
+using FinanceTracker.Currency;
 using FinanceTracker.Localization;
 
 namespace FinanceTracker.ViewModel;
@@ -10,6 +11,8 @@ public partial class SavingsGoalEditorViewModel : ObservableObject
     private readonly int _existingId;
     private readonly DateTime _existingCreatedAtUtc;
     private readonly ILocalizationService _localization;
+    private readonly ICurrencyService _currency;
+    private readonly DateOnly _today;
     private bool _suppressDateSync;
 
     public IReadOnlyList<SavingsPeriodType> AvailablePeriods { get; } = Enum.GetValues<SavingsPeriodType>();
@@ -27,11 +30,16 @@ public partial class SavingsGoalEditorViewModel : ObservableObject
     ];
 
     public bool IsEditMode => _existingId > 0;
+    public bool ShowsDates => PeriodType != SavingsPeriodType.Indefinite;
 
     public string DialogTitle => _localization.GetString(
         IsEditMode
             ? LocalizationKeys.SavingsGoalDialogEditTitle
             : LocalizationKeys.SavingsGoalDialogAddTitle);
+
+    public string TargetAmountLabel => _localization.Format(
+        LocalizationKeys.SavingsGoalDialogTargetLabel,
+        _currency.Code);
 
     [ObservableProperty]
     private string _name = string.Empty;
@@ -40,6 +48,7 @@ public partial class SavingsGoalEditorViewModel : ObservableObject
     private string _targetAmountText = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsDates))]
     private SavingsPeriodType _periodType = SavingsPeriodType.Monthly;
 
     [ObservableProperty]
@@ -67,12 +76,14 @@ public partial class SavingsGoalEditorViewModel : ObservableObject
     public SavingsGoalEditorViewModel(
         SavingsGoal? existing = null,
         ILocalizationService? localization = null,
-        Func<DateOnly>? todayProvider = null)
+        Func<DateOnly>? todayProvider = null,
+        ICurrencyService? currency = null)
     {
         _localization = localization ?? LocalizationService.Current;
+        _currency = currency ?? CurrencyService.Current;
         _localization.LanguageChanged += OnLanguageChanged;
-
-        DateOnly today = todayProvider?.Invoke() ?? DateOnly.FromDateTime(DateTime.Today);
+        _currency.CurrencyChanged += OnCurrencyChanged;
+        _today = todayProvider?.Invoke() ?? DateOnly.FromDateTime(DateTime.Today);
 
         _suppressDateSync = true;
         if (existing is not null)
@@ -82,15 +93,15 @@ public partial class SavingsGoalEditorViewModel : ObservableObject
             _name = existing.Name;
             _targetAmountText = DecimalInputParser.FormatEditable(existing.TargetAmount, "0.##");
             _periodType = existing.PeriodType;
-            _startDate = existing.StartDate.ToDateTime(TimeOnly.MinValue);
-            _targetDate = existing.TargetDate.ToDateTime(TimeOnly.MinValue);
+            _startDate = existing.StartDate?.ToDateTime(TimeOnly.MinValue);
+            _targetDate = existing.TargetDate?.ToDateTime(TimeOnly.MinValue);
             _colorHex = string.IsNullOrWhiteSpace(existing.ColorHex) ? "#2ECC71" : existing.ColorHex;
             _notes = existing.Notes;
         }
         else
         {
-            _startDate = today.ToDateTime(TimeOnly.MinValue);
-            _targetDate = CalculatePeriodEnd(today, SavingsPeriodType.Monthly).ToDateTime(TimeOnly.MinValue);
+            _startDate = _today.ToDateTime(TimeOnly.MinValue);
+            _targetDate = CalculatePeriodEnd(_today, SavingsPeriodType.Monthly).ToDateTime(TimeOnly.MinValue);
         }
         _suppressDateSync = false;
     }
@@ -98,24 +109,38 @@ public partial class SavingsGoalEditorViewModel : ObservableObject
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
         OnPropertyChanged(nameof(DialogTitle));
+        OnPropertyChanged(nameof(TargetAmountLabel));
+    }
+
+    private void OnCurrencyChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(TargetAmountLabel));
     }
 
     partial void OnPeriodTypeChanged(SavingsPeriodType value)
     {
-        if (_suppressDateSync || value == SavingsPeriodType.Custom || !StartDate.HasValue)
+        if (_suppressDateSync || value == SavingsPeriodType.Indefinite)
         {
             return;
         }
 
         _suppressDateSync = true;
-        TargetDate = CalculatePeriodEnd(DateOnly.FromDateTime(StartDate.Value), value)
-            .ToDateTime(TimeOnly.MinValue);
+        DateOnly start = StartDate.HasValue ? DateOnly.FromDateTime(StartDate.Value) : _today;
+        StartDate = start.ToDateTime(TimeOnly.MinValue);
+
+        if (value != SavingsPeriodType.Custom || !TargetDate.HasValue)
+        {
+            TargetDate = CalculatePeriodEnd(start, value).ToDateTime(TimeOnly.MinValue);
+        }
+
         _suppressDateSync = false;
     }
 
     partial void OnStartDateChanged(DateTime? value)
     {
-        if (_suppressDateSync || PeriodType == SavingsPeriodType.Custom || !value.HasValue)
+        if (_suppressDateSync ||
+            PeriodType is SavingsPeriodType.Custom or SavingsPeriodType.Indefinite ||
+            !value.HasValue)
         {
             return;
         }
@@ -128,7 +153,10 @@ public partial class SavingsGoalEditorViewModel : ObservableObject
 
     partial void OnTargetDateChanged(DateTime? value)
     {
-        if (_suppressDateSync || PeriodType == SavingsPeriodType.Custom || !StartDate.HasValue || !value.HasValue)
+        if (_suppressDateSync ||
+            PeriodType is SavingsPeriodType.Custom or SavingsPeriodType.Indefinite ||
+            !StartDate.HasValue ||
+            !value.HasValue)
         {
             return;
         }
@@ -169,18 +197,24 @@ public partial class SavingsGoalEditorViewModel : ObservableObject
             return;
         }
 
-        if (!StartDate.HasValue || !TargetDate.HasValue)
-        {
-            ErrorMessage = _localization.GetString(LocalizationKeys.SavingsGoalDialogErrorDatesRequired);
-            return;
-        }
+        DateOnly? start = null;
+        DateOnly? target = null;
 
-        DateOnly start = DateOnly.FromDateTime(StartDate.Value);
-        DateOnly target = DateOnly.FromDateTime(TargetDate.Value);
-        if (target < start)
+        if (PeriodType != SavingsPeriodType.Indefinite)
         {
-            ErrorMessage = _localization.GetString(LocalizationKeys.SavingsGoalDialogErrorDateOrder);
-            return;
+            if (!StartDate.HasValue || !TargetDate.HasValue)
+            {
+                ErrorMessage = _localization.GetString(LocalizationKeys.SavingsGoalDialogErrorDatesRequired);
+                return;
+            }
+
+            start = DateOnly.FromDateTime(StartDate.Value);
+            target = DateOnly.FromDateTime(TargetDate.Value);
+            if (target.Value < start.Value)
+            {
+                ErrorMessage = _localization.GetString(LocalizationKeys.SavingsGoalDialogErrorDateOrder);
+                return;
+            }
         }
 
         Result = new SavingsGoal
@@ -214,4 +248,3 @@ public partial class SavingsGoalEditorViewModel : ObservableObject
         _ => startDate.AddMonths(1)
     };
 }
-

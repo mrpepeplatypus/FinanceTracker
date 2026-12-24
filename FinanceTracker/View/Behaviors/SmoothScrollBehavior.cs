@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Media3D;
 
 namespace FinanceTracker.View.Behaviors;
 
@@ -106,10 +107,26 @@ public static class SmoothScrollBehavior
                 }
             }
 
-            current = VisualTreeHelper.GetParent(current);
+            current = GetParentObject(current);
         }
 
         return false;
+    }
+
+    private static DependencyObject? GetParentObject(DependencyObject element)
+    {
+        // ContentElements (e.g. Run) are not Visuals and throw in VisualTreeHelper.GetParent.
+        if (element is Visual or Visual3D)
+        {
+            return VisualTreeHelper.GetParent(element) ?? LogicalTreeHelper.GetParent(element);
+        }
+
+        if (element is FrameworkContentElement contentElement)
+        {
+            return contentElement.Parent ?? LogicalTreeHelper.GetParent(contentElement);
+        }
+
+        return LogicalTreeHelper.GetParent(element);
     }
 
     private static void OnScrollChanged(object sender, ScrollChangedEventArgs e)

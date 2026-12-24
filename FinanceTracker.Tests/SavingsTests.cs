@@ -6,6 +6,8 @@ using FinanceTracker.Services;
 using FinanceTracker.ViewModel;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Xunit;
 
 namespace FinanceTracker.Tests;
@@ -65,7 +67,7 @@ public sealed class SavingsTests
     }
 
     [Fact]
-    public void SavingsCalculator_ComputesBalancesCompletionRatiosAndStatuses()
+    public void SavingsCalculator_ComputesGoalBalancesIndefiniteAndStatuses()
     {
         var today = new DateOnly(2026, 6, 15);
         var goals = new[]
@@ -75,9 +77,7 @@ public sealed class SavingsTests
                 Id = 1,
                 Name = "Emergency Fund",
                 TargetAmount = 10000m,
-                PeriodType = SavingsPeriodType.Yearly,
-                StartDate = new DateOnly(2026, 1, 1),
-                TargetDate = new DateOnly(2026, 12, 31)
+                PeriodType = SavingsPeriodType.Indefinite
             },
             new SavingsGoal
             {
@@ -103,22 +103,20 @@ public sealed class SavingsTests
         {
             new SavingsTransaction { Id = 1, Date = new DateOnly(2026, 5, 10), Type = SavingsTxType.Deposit, Amount = 4000m, GoalId = 1 },
             new SavingsTransaction { Id = 2, Date = new DateOnly(2026, 6, 2), Type = SavingsTxType.Deposit, Amount = 2500m, GoalId = 2 },
-            new SavingsTransaction { Id = 3, Date = new DateOnly(2026, 6, 5), Type = SavingsTxType.Deposit, Amount = 1000m, GoalId = 3 },
-            new SavingsTransaction { Id = 4, Date = new DateOnly(2026, 6, 7), Type = SavingsTxType.Deposit, Amount = 1500m, GoalId = null },
-            new SavingsTransaction { Id = 5, Date = new DateOnly(2026, 6, 10), Type = SavingsTxType.Withdrawal, Amount = 500m, GoalId = null }
+            new SavingsTransaction { Id = 3, Date = new DateOnly(2026, 6, 5), Type = SavingsTxType.Deposit, Amount = 1500m, GoalId = 3 },
+            new SavingsTransaction { Id = 4, Date = new DateOnly(2026, 6, 10), Type = SavingsTxType.Withdrawal, Amount = 500m, GoalId = 3 }
         };
 
         var snapshot = new SavingsCalculator().Calculate(goals, transactions, today);
 
-        Assert.Equal(8500m, snapshot.Summary.TotalBalancePln);
-        Assert.Equal(7500m, snapshot.Summary.AllocatedToGoalsPln);
-        Assert.Equal(1000m, snapshot.Summary.UnallocatedBalancePln);
+        Assert.Equal(7500m, snapshot.Summary.TotalSavedPln);
         Assert.Equal(15000m, snapshot.Summary.TotalGoalsTargetPln);
+        Assert.Equal(8000m, snapshot.Summary.TotalRemainingPln);
         // Overall completion caps overfunded goals at target: (4000 + 2000 + 1000) / 15000.
         Assert.Equal(7000m / 15000m, snapshot.Summary.OverallCompletionRatio, precision: 6);
-        Assert.Equal(5000m, snapshot.Summary.MonthlyDepositsPln);
+        Assert.Equal(4000m, snapshot.Summary.MonthlyDepositsPln);
         Assert.Equal(500m, snapshot.Summary.MonthlyWithdrawalsPln);
-        Assert.Equal(4500m, snapshot.Summary.MonthlyNetChangePln);
+        Assert.Equal(3500m, snapshot.Summary.MonthlyNetChangePln);
         Assert.Equal(2, snapshot.Summary.ActiveGoalsCount);
         Assert.Equal(1, snapshot.Summary.CompletedGoalsCount);
 
@@ -126,6 +124,9 @@ public sealed class SavingsTests
         Assert.Equal(0.4m, emergency.CompletionRatio);
         Assert.Equal(40m, emergency.ClampedProgressPercent);
         Assert.Equal(6000m, emergency.RemainingAmount);
+        Assert.True(emergency.IsIndefinite);
+        Assert.Null(emergency.DaysRemaining);
+        Assert.Null(emergency.TotalPeriodDays);
         Assert.False(emergency.IsCompleted);
         Assert.False(emergency.IsOverdue);
 
@@ -137,66 +138,115 @@ public sealed class SavingsTests
         Assert.False(vacation.IsOverdue);
 
         var laptop = Assert.Single(snapshot.GoalProgress, g => g.Goal.Id == 3);
+        Assert.Equal(1000m, laptop.SavedAmount);
         Assert.True(laptop.IsOverdue);
         Assert.Equal(-14, laptop.DaysRemaining);
     }
 
     [Fact]
-    public async Task SqliteSavingsRepository_CrudAndDeletingGoalPreservesAccountBalance()
+    public async Task SqliteSavingsRepository_CrudIndefiniteGoalAndCascadeDelete()
     {
         var (conn, repo) = await CreateInMemoryRepoAsync();
         await using var _ = conn;
 
-        var goal = await repo.AddGoalAsync(new SavingsGoal
+        var indefiniteGoal = await repo.AddGoalAsync(new SavingsGoal
         {
-            Name = "  Car Fund  ",
+            Name = "  Rainy Day  ",
+            TargetAmount = 15000m,
+            PeriodType = SavingsPeriodType.Indefinite,
+            ColorHex = "#2ECC71"
+        });
+
+        Assert.True(indefiniteGoal.Id > 0);
+        Assert.Equal("Rainy Day", indefiniteGoal.Name);
+        Assert.Null(indefiniteGoal.StartDate);
+        Assert.Null(indefiniteGoal.TargetDate);
+
+        var datedGoal = await repo.AddGoalAsync(new SavingsGoal
+        {
+            Name = "Car Fund",
             TargetAmount = 25000m,
             PeriodType = SavingsPeriodType.Yearly,
             StartDate = new DateOnly(2026, 1, 1),
             TargetDate = new DateOnly(2027, 1, 1),
             ColorHex = "#3498DB",
-            Notes = "  Used car  "
+            Notes = "Used car"
         });
 
-        Assert.True(goal.Id > 0);
-        Assert.Equal("Car Fund", goal.Name);
-
-        goal.TargetAmount = 30000m;
-        await repo.UpdateGoalAsync(goal);
+        datedGoal.TargetAmount = 30000m;
+        await repo.UpdateGoalAsync(datedGoal);
 
         var goals = await repo.GetAllGoalsAsync();
-        Assert.Single(goals);
+        Assert.Equal(2, goals.Count);
+        Assert.Equal("Car Fund", goals[0].Name);
         Assert.Equal(30000m, goals[0].TargetAmount);
+        Assert.Equal("Rainy Day", goals[1].Name);
+        Assert.Null(goals[1].TargetDate);
 
         var deposit = await repo.AddTransactionAsync(new SavingsTransaction
         {
             Date = new DateOnly(2026, 6, 1),
             Type = SavingsTxType.Deposit,
             Amount = 5000m,
-            GoalId = goal.Id,
+            GoalId = datedGoal.Id,
             Notes = "Initial transfer"
         });
         Assert.True(deposit.Id > 0);
 
-        await repo.DeleteGoalAsync(goal.Id);
+        await repo.DeleteGoalAsync(datedGoal.Id);
 
-        Assert.Empty(await repo.GetAllGoalsAsync());
-        var remainingTxs = await repo.GetAllTransactionsAsync();
-        var preserved = Assert.Single(remainingTxs);
-        Assert.Null(preserved.GoalId);
-        Assert.Equal(5000m, preserved.Amount);
-
-        await repo.DeleteTransactionAsync(preserved.Id);
+        Assert.Single(await repo.GetAllGoalsAsync());
         Assert.Empty(await repo.GetAllTransactionsAsync());
     }
 
     [Fact]
-    public void SavingsGoalEditorViewModel_PeriodPresetsAndValidation()
+    public async Task Migration_UpgradesFromInitialSavingsSchemaRemovesGeneralRowsAndAllowsIndefiniteGoals()
+    {
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync();
+        var options = new DbContextOptionsBuilder<InvestmentsDbContext>()
+            .UseSqlite(conn)
+            .Options;
+
+        await using (var db = new InvestmentsDbContext(options))
+        {
+            var migrator = db.Database.GetService<IMigrator>();
+            await migrator.MigrateAsync("20261224000000_AddSavingsTables");
+
+            await db.Database.ExecuteSqlRawAsync(
+                "INSERT INTO savings_goals (id, name, target_amount, period_type, start_date, target_date, color_hex, notes, created_at_utc) VALUES (1, 'Vacation', '2000', 0, '2026-01-01', '2026-02-01', '#2ECC71', '', '2026-01-01T00:00:00Z');");
+            await db.Database.ExecuteSqlRawAsync(
+                "INSERT INTO savings_transactions (id, tx_date, tx_type, amount, goal_id, notes, created_at_utc) VALUES (1, '2026-01-10', 0, '500', 1, 'For trip', '2026-01-10T00:00:00Z');");
+            await db.Database.ExecuteSqlRawAsync(
+                "INSERT INTO savings_transactions (id, tx_date, tx_type, amount, goal_id, notes, created_at_utc) VALUES (2, '2026-01-11', 0, '300', NULL, 'Legacy general', '2026-01-11T00:00:00Z');");
+        }
+
+        var repo = new SqliteSavingsRepository(() => new InvestmentsDbContext(options));
+        await repo.InitializeAsync();
+
+        var transactions = await repo.GetAllTransactionsAsync();
+        var preserved = Assert.Single(transactions);
+        Assert.Equal(1, preserved.GoalId);
+        Assert.Equal(500m, preserved.Amount);
+
+        var indefinite = await repo.AddGoalAsync(new SavingsGoal
+        {
+            Name = "Open Goal",
+            TargetAmount = 5000m,
+            PeriodType = SavingsPeriodType.Indefinite
+        });
+        Assert.Null(indefinite.StartDate);
+        Assert.Null(indefinite.TargetDate);
+    }
+
+    [Fact]
+    public void SavingsGoalEditorViewModel_PeriodPresetsIndefiniteAndValidation()
     {
         var today = new DateOnly(2026, 3, 10);
         var vm = new SavingsGoalEditorViewModel(todayProvider: () => today);
 
         Assert.Equal(SavingsPeriodType.Monthly, vm.PeriodType);
+        Assert.True(vm.ShowsDates);
         Assert.Equal(new DateTime(2026, 4, 10), vm.TargetDate);
 
         vm.PeriodType = SavingsPeriodType.Quarterly;
@@ -205,45 +255,42 @@ public sealed class SavingsTests
         vm.PeriodType = SavingsPeriodType.Yearly;
         Assert.Equal(new DateTime(2027, 3, 10), vm.TargetDate);
 
-        vm.TargetDate = new DateTime(2026, 9, 15);
-        Assert.Equal(SavingsPeriodType.Custom, vm.PeriodType);
+        vm.PeriodType = SavingsPeriodType.Indefinite;
+        Assert.False(vm.ShowsDates);
 
-        vm.SaveCommand.Execute(null);
-        Assert.Null(vm.Result);
-        Assert.True(vm.HasError);
-
-        vm.Name = "Emergency";
-        vm.TargetAmountText = "0";
-        vm.SaveCommand.Execute(null);
-        Assert.Null(vm.Result);
-        Assert.True(vm.HasError);
-
-        vm.TargetAmountText = "12 500,50";
-        vm.TargetDate = new DateTime(2026, 3, 1);
-        vm.SaveCommand.Execute(null);
-        Assert.Null(vm.Result);
-        Assert.True(vm.HasError);
-
-        vm.TargetDate = new DateTime(2026, 12, 31);
+        vm.Name = "Freedom Fund";
+        vm.TargetAmountText = "50 000";
         bool? closedWith = null;
         vm.RequestClose += ok => closedWith = ok;
         vm.SaveCommand.Execute(null);
 
         Assert.True(closedWith);
         Assert.NotNull(vm.Result);
-        Assert.Equal("Emergency", vm.Result.Name);
-        Assert.Equal(12500.50m, vm.Result.TargetAmount);
-        Assert.Equal(new DateOnly(2026, 12, 31), vm.Result.TargetDate);
+        Assert.Equal(SavingsPeriodType.Indefinite, vm.Result.PeriodType);
+        Assert.Null(vm.Result.StartDate);
+        Assert.Null(vm.Result.TargetDate);
+
+        var vm2 = new SavingsGoalEditorViewModel(vm.Result, todayProvider: () => today);
+        Assert.False(vm2.ShowsDates);
+        vm2.PeriodType = SavingsPeriodType.Monthly;
+        Assert.True(vm2.ShowsDates);
+        Assert.Equal(new DateTime(2026, 3, 10), vm2.StartDate);
+        Assert.Equal(new DateTime(2026, 4, 10), vm2.TargetDate);
+
+        vm2.TargetDate = new DateTime(2026, 3, 1);
+        vm2.SaveCommand.Execute(null);
+        Assert.Null(vm2.Result);
+        Assert.True(vm2.HasError);
     }
 
     [Fact]
-    public void SavingsTransferViewModel_PreventsOverdrawOnGoalAndGeneralAccount()
+    public void SavingsTransferViewModel_PreventsOverdrawOnGoal()
     {
         var localization = new LocalizationService();
         var options = new[]
         {
-            new SavingsTransferTargetOption(null, "General Savings Account", 500m),
-            new SavingsTransferTargetOption(1, "Vacation", 300m)
+            new SavingsTransferTargetOption(1, "Vacation", 300m),
+            new SavingsTransferTargetOption(2, "Emergency", 1000m)
         };
 
         var vm = new SavingsTransferViewModel(SavingsTxType.Withdrawal, options, preselectedGoalId: 1, localization: localization);
@@ -255,25 +302,18 @@ public sealed class SavingsTests
         Assert.True(vm.HasError);
         Assert.Contains("Vacation", vm.ErrorMessage);
 
-        vm.SelectedTarget = options[0];
-        vm.AmountText = "600";
-        vm.SaveCommand.Execute(null);
-        Assert.Null(vm.Result);
-        Assert.True(vm.HasError);
-        Assert.Contains("General Savings Account", vm.ErrorMessage);
-
         vm.AmountText = "250";
-        vm.Notes = "  Unexpected expense  ";
+        vm.Notes = "  Flight booking  ";
         vm.SaveCommand.Execute(null);
         Assert.NotNull(vm.Result);
         Assert.Equal(SavingsTxType.Withdrawal, vm.Result.Type);
         Assert.Equal(250m, vm.Result.Amount);
-        Assert.Null(vm.Result.GoalId);
-        Assert.Equal("Unexpected expense", vm.Result.Notes);
+        Assert.Equal(1, vm.Result.GoalId);
+        Assert.Equal("Flight booking", vm.Result.Notes);
     }
 
     [Fact]
-    public async Task SavingsViewModel_FullWorkflowFiltersAndLanguageSwitch()
+    public async Task SavingsViewModel_FullWorkflowFiltersIndefiniteAndLanguageSwitch()
     {
         var (conn, repo) = await CreateInMemoryRepoAsync();
         await using var _ = conn;
@@ -285,19 +325,21 @@ public sealed class SavingsTests
 
         await vm.EnsureLoadedAsync();
         Assert.Empty(vm.Goals);
-        Assert.Equal(0m, vm.TotalBalancePln);
+        Assert.False(vm.CanDepositToGoals);
+        Assert.False(vm.CanWithdrawFromGoals);
 
         dialog.NextGoal = new SavingsGoal
         {
             Name = "Holiday",
             TargetAmount = 2000m,
-            PeriodType = SavingsPeriodType.Quarterly,
-            StartDate = new DateOnly(2026, 5, 1),
-            TargetDate = new DateOnly(2026, 8, 1),
+            PeriodType = SavingsPeriodType.Indefinite,
             ColorHex = "#3498DB"
         };
         await vm.AddGoalCommand.ExecuteAsync(null);
         Assert.Single(vm.Goals);
+        Assert.True(vm.CanDepositToGoals);
+        Assert.False(vm.Goals[0].HasPeriodRange);
+        Assert.Equal("No deadline", vm.Goals[0].PeriodStatusText);
         int goalId = vm.Goals[0].Id;
 
         dialog.NextTransfer = new SavingsTransaction
@@ -312,23 +354,13 @@ public sealed class SavingsTests
 
         Assert.Equal(SavingsTxType.Deposit, dialog.LastTransferType);
         Assert.Equal(goalId, dialog.LastTransferGoalId);
-        Assert.Equal(1000m, vm.TotalBalancePln);
+        Assert.Equal(1000m, vm.TotalSavedPln);
+        Assert.Equal(1000m, vm.TotalRemainingPln);
         Assert.Equal(0.5m, vm.Goals[0].CompletionRatio);
         Assert.True(vm.Goals[0].CanWithdraw);
+        Assert.True(vm.CanWithdrawFromGoals);
         Assert.True(vm.HasAllocation);
-
-        dialog.NextTransfer = new SavingsTransaction
-        {
-            Date = today,
-            Type = SavingsTxType.Deposit,
-            Amount = 500m,
-            GoalId = null,
-            Notes = "General buffer"
-        };
-        await vm.DepositToAccountCommand.ExecuteAsync(null);
-        Assert.Equal(1500m, vm.TotalBalancePln);
-        Assert.Equal(500m, vm.UnallocatedBalancePln);
-        Assert.Equal(2, vm.AllocationLegend.Count);
+        Assert.Single(vm.AllocationLegend);
 
         dialog.NextTransfer = new SavingsTransaction
         {
@@ -339,7 +371,7 @@ public sealed class SavingsTests
             Notes = "Partial withdrawal"
         };
         await vm.WithdrawFromGoalCommand.ExecuteAsync(vm.Goals[0]);
-        Assert.Equal(1300m, vm.TotalBalancePln);
+        Assert.Equal(800m, vm.TotalSavedPln);
         Assert.Equal(800m, vm.Goals[0].SavedAmount);
         Assert.Equal(0.4m, vm.Goals[0].CompletionRatio);
 
@@ -351,19 +383,19 @@ public sealed class SavingsTests
         vm.SelectedHistoryFilter = "Withdrawal";
         Assert.Single(vm.HistoryTransactions);
         vm.SelectedHistoryFilter = "All";
-        vm.HistorySearchQuery = "buffer";
+        vm.HistorySearchQuery = "June";
         Assert.Single(vm.HistoryTransactions);
         vm.HistorySearchQuery = string.Empty;
-        Assert.Equal(3, vm.HistoryTransactions.Count);
+        Assert.Equal(2, vm.HistoryTransactions.Count);
 
         localization.SetLanguage(AppLanguage.Polish);
-        Assert.Contains(vm.AllocationLegend, x => x.Label == "Konto ogólne (nieprzypisane)");
+        Assert.Equal("Bez terminu", vm.Goals[0].PeriodStatusText);
         Assert.Contains("Aktywne: 1", vm.GoalsSummarySubtext);
 
         await vm.DeleteGoalCommand.ExecuteAsync(vm.Goals[0]);
         Assert.Empty(vm.Goals);
-        Assert.Equal(1300m, vm.TotalBalancePln);
-        Assert.Equal(1300m, vm.UnallocatedBalancePln);
+        Assert.Empty(vm.HistoryTransactions);
+        Assert.Equal(0m, vm.TotalSavedPln);
+        Assert.False(vm.CanDepositToGoals);
     }
 }
-

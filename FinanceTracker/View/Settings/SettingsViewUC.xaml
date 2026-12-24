@@ -60,6 +60,38 @@
                                       VerticalAlignment="Center"
                                       Style="{StaticResource DarkComboBoxStyle}"/>
                         </Grid>
+
+                        <Border Height="1"
+                                Background="{StaticResource CardBorderBrush}"
+                                Margin="0,14"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="20"/>
+                                <ColumnDefinition Width="210"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="{loc:Translate Settings_CurrencyLabel}"
+                                           FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                           FontSize="14"
+                                           Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{loc:Translate Settings_CurrencyDescription}"
+                                           FontSize="11"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,4,0,0"/>
+                            </StackPanel>
+
+                            <ComboBox Grid.Column="2"
+                                      x:Name="CurrencyComboBox"
+                                      ItemsSource="{Binding AvailableCurrencies}"
+                                      SelectedItem="{Binding SelectedCurrency}"
+                                      DisplayMemberPath="DisplayName"
+                                      VerticalAlignment="Center"
+                                      Style="{StaticResource DarkComboBoxStyle}"/>
+                        </Grid>
                     </StackPanel>
                 </Border>
             </StackPanel>

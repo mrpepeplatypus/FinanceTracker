@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using FinanceTracker.Core.Data;
 using FinanceTracker.Core.Domain;
 using FinanceTracker.Core.Services;
+using FinanceTracker.Currency;
 using FinanceTracker.Localization;
 using FinanceTracker.Services;
 using LiveChartsCore;
@@ -32,6 +33,7 @@ public sealed record SavingsGoalCardItem(
     double ClampedProgressPercent,
     SavingsPeriodType PeriodType,
     string PeriodRangeText,
+    bool HasPeriodRange,
     string PeriodStatusText,
     string ColorHex,
     string Notes,
@@ -48,7 +50,7 @@ public sealed record SavingsHistoryRowItem(
     decimal Amount,
     string SignedAmountDisplay,
     bool IsDeposit,
-    string TargetLabel,
+    string GoalName,
     string Notes);
 
 public sealed record SavingsAllocationItem(
@@ -59,12 +61,11 @@ public sealed record SavingsAllocationItem(
 
 public partial class SavingsViewModel : ObservableObject
 {
-    private const string UnallocatedColorHex = "#F1C40F";
-
     private readonly ISavingsRepository _repository;
     private readonly ISavingsCalculator _calculator;
     private readonly IDialogService _dialogService;
     private readonly ILocalizationService _localization;
+    private readonly ICurrencyService _currency;
     private readonly Func<DateOnly> _todayProvider;
 
     private List<SavingsGoal> _allGoals = new();
@@ -81,17 +82,14 @@ public partial class SavingsViewModel : ObservableObject
         new[] { "All" }.Concat(Enum.GetNames<SavingsTxType>()).ToList();
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanWithdrawFromAccount))]
-    private decimal _totalBalancePln;
-
-    [ObservableProperty]
-    private decimal _allocatedToGoalsPln;
-
-    [ObservableProperty]
-    private decimal _unallocatedBalancePln;
+    [NotifyPropertyChangedFor(nameof(CanWithdrawFromGoals))]
+    private decimal _totalSavedPln;
 
     [ObservableProperty]
     private decimal _totalGoalsTargetPln;
+
+    [ObservableProperty]
+    private decimal _totalRemainingPln;
 
     [ObservableProperty]
     private decimal _overallCompletionRatio;
@@ -114,6 +112,9 @@ public partial class SavingsViewModel : ObservableObject
 
     [ObservableProperty]
     private string _goalsSummarySubtext = string.Empty;
+
+    [ObservableProperty]
+    private string _overallProgressSubtext = string.Empty;
 
     [ObservableProperty]
     private string _monthlyBreakdownSubtext = string.Empty;
@@ -144,7 +145,8 @@ public partial class SavingsViewModel : ObservableObject
     private string _statusMessage = string.Empty;
 
     public bool IsMonthlyNetPositive => MonthlyNetChangePln >= 0m;
-    public bool CanWithdrawFromAccount => TotalBalancePln > 0m;
+    public bool CanDepositToGoals => _allGoals.Count > 0;
+    public bool CanWithdrawFromGoals => TotalSavedPln > 0m && _allGoals.Count > 0;
     public bool IsHistoryTabSelected => !IsGoalsTabSelected;
     public bool IsAllGoalsFilterSelected => GoalFilter == SavingsGoalFilterMode.All;
     public bool IsActiveGoalsFilterSelected => GoalFilter == SavingsGoalFilterMode.Active;
@@ -164,14 +166,17 @@ public partial class SavingsViewModel : ObservableObject
         ISavingsCalculator calculator,
         IDialogService dialogService,
         ILocalizationService? localization = null,
-        Func<DateOnly>? todayProvider = null)
+        Func<DateOnly>? todayProvider = null,
+        ICurrencyService? currency = null)
     {
         _repository = repository;
         _calculator = calculator;
         _dialogService = dialogService;
         _localization = localization ?? LocalizationService.Current;
+        _currency = currency ?? CurrencyService.Current;
         _todayProvider = todayProvider ?? (() => DateOnly.FromDateTime(DateTime.Today));
         _localization.LanguageChanged += OnLanguageChanged;
+        _currency.CurrencyChanged += OnCurrencyChanged;
     }
 
     private void OnLanguageChanged(object? sender, EventArgs e)
@@ -182,6 +187,16 @@ public partial class SavingsViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(EmptyGoalsMessage));
+        RebuildPresentation();
+    }
+
+    private void OnCurrencyChanged(object? sender, EventArgs e)
+    {
+        if (_statusFormatter is not null)
+        {
+            StatusMessage = _statusFormatter();
+        }
+
         RebuildPresentation();
     }
 
@@ -269,7 +284,7 @@ public partial class SavingsViewModel : ObservableObject
         {
             var saved = await _repository.AddGoalAsync(created);
             _allGoals.Add(saved);
-            _allGoals = _allGoals.OrderBy(g => g.TargetDate).ThenBy(g => g.Id).ToList();
+            SortGoalsInMemory();
             Recalculate();
 
             string goalName = saved.Name;
@@ -308,7 +323,7 @@ public partial class SavingsViewModel : ObservableObject
             if (idx >= 0)
             {
                 _allGoals[idx] = updated;
-                _allGoals = _allGoals.OrderBy(g => g.TargetDate).ThenBy(g => g.Id).ToList();
+                SortGoalsInMemory();
             }
 
             Recalculate();
@@ -339,7 +354,7 @@ public partial class SavingsViewModel : ObservableObject
         string confirmMessage = _localization.Format(
             LocalizationKeys.SavingsDeleteGoalConfirmMessage,
             item.Name,
-            item.SavedAmount);
+            _currency.FormatAmount(item.SavedAmount, _localization.CurrentCulture));
 
         if (!_dialogService.Confirm(confirmTitle, confirmMessage))
         {
@@ -351,10 +366,7 @@ public partial class SavingsViewModel : ObservableObject
         {
             await _repository.DeleteGoalAsync(item.Id);
             _allGoals.RemoveAll(g => g.Id == item.Id);
-            foreach (var tx in _allTransactions.Where(t => t.GoalId == item.Id))
-            {
-                tx.GoalId = null;
-            }
+            _allTransactions.RemoveAll(t => t.GoalId == item.Id);
 
             Recalculate();
 
@@ -373,17 +385,14 @@ public partial class SavingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private Task DepositToAccountAsync() => RecordTransferAsync(SavingsTxType.Deposit, preselectedGoalId: null);
+    private Task DepositMoneyAsync() => RecordTransferAsync(SavingsTxType.Deposit, preselectedGoalId: null);
 
     [RelayCommand]
-    private Task WithdrawFromAccountAsync()
+    private Task WithdrawMoneyAsync()
     {
-        int? preferredGoalId = null;
-        if (UnallocatedBalancePln <= 0m && _currentSnapshot is not null)
-        {
-            var firstFunded = _currentSnapshot.GoalProgress.FirstOrDefault(p => p.SavedAmount > 0m);
-            preferredGoalId = firstFunded?.Goal.Id;
-        }
+        int? preferredGoalId = _currentSnapshot?.GoalProgress
+            .FirstOrDefault(p => p.SavedAmount > 0m)
+            ?.Goal.Id;
 
         return RecordTransferAsync(SavingsTxType.Withdrawal, preferredGoalId);
     }
@@ -408,8 +417,8 @@ public partial class SavingsViewModel : ObservableObject
         string confirmMessage = _localization.Format(
             LocalizationKeys.SavingsDeleteTxConfirmMessage,
             _localization.FormatSavingsTransactionType(row.Type),
-            row.Amount,
-            row.TargetLabel);
+            _currency.FormatAmount(row.Amount, _localization.CurrentCulture),
+            row.GoalName);
 
         if (!_dialogService.Confirm(confirmTitle, confirmMessage))
         {
@@ -424,7 +433,9 @@ public partial class SavingsViewModel : ObservableObject
             Recalculate();
 
             decimal deletedAmount = row.Amount;
-            SetStatus(() => _localization.Format(LocalizationKeys.SavingsStatusTransactionDeleted, deletedAmount));
+            SetStatus(() => _localization.Format(
+                LocalizationKeys.SavingsStatusTransactionDeleted,
+                _currency.FormatAmount(deletedAmount, _localization.CurrentCulture)));
         }
         catch (Exception ex)
         {
@@ -448,7 +459,7 @@ public partial class SavingsViewModel : ObservableObject
 
     private async Task RecordTransferAsync(SavingsTxType initialType, int? preselectedGoalId)
     {
-        if (IsBusy)
+        if (IsBusy || _allGoals.Count == 0)
         {
             return;
         }
@@ -474,12 +485,12 @@ public partial class SavingsViewModel : ObservableObject
 
             var txType = saved.Type;
             decimal amount = saved.Amount;
-            int? goalId = saved.GoalId;
+            int goalId = saved.GoalId;
             SetStatus(() => _localization.Format(
                 LocalizationKeys.SavingsStatusTransferSaved,
                 _localization.FormatSavingsTransactionType(txType),
-                amount,
-                ResolveTargetLabel(goalId)));
+                _currency.FormatAmount(amount, _localization.CurrentCulture),
+                ResolveGoalName(goalId)));
         }
         catch (Exception ex)
         {
@@ -494,23 +505,24 @@ public partial class SavingsViewModel : ObservableObject
 
     private IReadOnlyList<SavingsTransferTargetOption> BuildTargetOptions()
     {
-        var options = new List<SavingsTransferTargetOption>
-        {
-            new(null, _localization.GetString(LocalizationKeys.SavingsGeneralAccount), Math.Max(0m, UnallocatedBalancePln))
-        };
-
         var balanceByGoalId = (_currentSnapshot?.GoalProgress ?? Array.Empty<SavingsGoalProgress>())
             .ToDictionary(p => p.Goal.Id, p => Math.Max(0m, p.SavedAmount));
 
-        foreach (var goal in _allGoals)
-        {
-            options.Add(new SavingsTransferTargetOption(
+        return _allGoals
+            .Select(goal => new SavingsTransferTargetOption(
                 goal.Id,
                 goal.Name,
-                balanceByGoalId.GetValueOrDefault(goal.Id)));
-        }
+                balanceByGoalId.GetValueOrDefault(goal.Id)))
+            .ToList();
+    }
 
-        return options;
+    private void SortGoalsInMemory()
+    {
+        _allGoals = _allGoals
+            .OrderBy(g => g.TargetDate.HasValue ? 0 : 1)
+            .ThenBy(g => g.TargetDate ?? DateOnly.MaxValue)
+            .ThenBy(g => g.Id)
+            .ToList();
     }
 
     public void Recalculate()
@@ -528,10 +540,9 @@ public partial class SavingsViewModel : ObservableObject
         }
 
         SavingsSummary summary = snapshot.Summary;
-        TotalBalancePln = summary.TotalBalancePln;
-        AllocatedToGoalsPln = summary.AllocatedToGoalsPln;
-        UnallocatedBalancePln = summary.UnallocatedBalancePln;
+        TotalSavedPln = summary.TotalSavedPln;
         TotalGoalsTargetPln = summary.TotalGoalsTargetPln;
+        TotalRemainingPln = summary.TotalRemainingPln;
         OverallCompletionRatio = summary.OverallCompletionRatio;
         MonthlyDepositsPln = summary.MonthlyDepositsPln;
         MonthlyWithdrawalsPln = summary.MonthlyWithdrawalsPln;
@@ -544,12 +555,21 @@ public partial class SavingsViewModel : ObservableObject
             summary.ActiveGoalsCount,
             summary.CompletedGoalsCount);
 
+        OverallProgressSubtext = _localization.Format(
+            LocalizationKeys.SavingsOverallProgressSubtext,
+            summary.TotalSavedPln,
+            summary.TotalGoalsTargetPln,
+            _currency.Symbol);
+
         MonthlyBreakdownSubtext = _localization.Format(
             LocalizationKeys.SavingsMonthlyBreakdown,
             summary.MonthlyDepositsPln,
-            summary.MonthlyWithdrawalsPln);
+            summary.MonthlyWithdrawalsPln,
+            _currency.Symbol);
 
         OnPropertyChanged(nameof(HasAnyGoals));
+        OnPropertyChanged(nameof(CanDepositToGoals));
+        OnPropertyChanged(nameof(CanWithdrawFromGoals));
         OnPropertyChanged(nameof(EmptyGoalsMessage));
 
         RebuildGoalsCollection();
@@ -577,11 +597,17 @@ public partial class SavingsViewModel : ObservableObject
 
         foreach (var progress in query)
         {
-            string rangeText = string.Format(
-                CultureInfo.InvariantCulture,
-                "{0:yyyy-MM-dd} → {1:yyyy-MM-dd}",
-                progress.Goal.StartDate,
-                progress.Goal.TargetDate);
+            bool hasPeriodRange = !progress.IsIndefinite &&
+                                  progress.Goal.StartDate.HasValue &&
+                                  progress.Goal.TargetDate.HasValue;
+
+            string rangeText = hasPeriodRange
+                ? string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0:yyyy-MM-dd} → {1:yyyy-MM-dd}",
+                    progress.Goal.StartDate!.Value,
+                    progress.Goal.TargetDate!.Value)
+                : string.Empty;
 
             string statusText = FormatPeriodStatus(progress);
 
@@ -596,6 +622,7 @@ public partial class SavingsViewModel : ObservableObject
                 (double)progress.ClampedProgressPercent,
                 progress.Goal.PeriodType,
                 rangeText,
+                hasPeriodRange,
                 statusText,
                 progress.Goal.ColorHex,
                 progress.Goal.Notes,
@@ -623,9 +650,9 @@ public partial class SavingsViewModel : ObservableObject
         string search = HistorySearchQuery.Trim();
         foreach (var tx in query)
         {
-            string targetLabel = ResolveTargetLabel(tx.GoalId);
+            string goalName = ResolveGoalName(tx.GoalId);
             if (!string.IsNullOrEmpty(search) &&
-                !targetLabel.Contains(search, StringComparison.OrdinalIgnoreCase) &&
+                !goalName.Contains(search, StringComparison.OrdinalIgnoreCase) &&
                 !tx.Notes.Contains(search, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
@@ -633,7 +660,7 @@ public partial class SavingsViewModel : ObservableObject
 
             bool isDeposit = tx.Type == SavingsTxType.Deposit;
             string sign = isDeposit ? "+" : "-";
-            string amountDisplay = $"{sign}{tx.Amount.ToString("N2", _localization.CurrentCulture)} zł";
+            string amountDisplay = $"{sign}{_currency.FormatAmount(tx.Amount, _localization.CurrentCulture)}";
 
             HistoryTransactions.Add(new SavingsHistoryRowItem(
                 tx,
@@ -643,7 +670,7 @@ public partial class SavingsViewModel : ObservableObject
                 tx.Amount,
                 amountDisplay,
                 isDeposit,
-                targetLabel,
+                goalName,
                 tx.Notes));
         }
 
@@ -654,24 +681,12 @@ public partial class SavingsViewModel : ObservableObject
     {
         AllocationLegend.Clear();
 
-        var slices = new List<(string Label, decimal Amount, string ColorHex)>();
-        foreach (var progress in snapshot.GoalProgress)
-        {
-            if (progress.SavedAmount > 0m)
-            {
-                slices.Add((progress.Goal.Name, progress.SavedAmount, progress.Goal.ColorHex));
-            }
-        }
+        var slices = snapshot.GoalProgress
+            .Where(p => p.SavedAmount > 0m)
+            .Select(p => (Label: p.Goal.Name, Amount: p.SavedAmount, p.Goal.ColorHex))
+            .OrderByDescending(s => s.Amount)
+            .ToList();
 
-        if (snapshot.Summary.UnallocatedBalancePln > 0m)
-        {
-            slices.Add((
-                _localization.GetString(LocalizationKeys.SavingsUnallocatedSlice),
-                snapshot.Summary.UnallocatedBalancePln,
-                UnallocatedColorHex));
-        }
-
-        slices = slices.OrderByDescending(s => s.Amount).ToList();
         decimal total = slices.Sum(s => s.Amount);
 
         if (total <= 0m)
@@ -697,7 +712,8 @@ public partial class SavingsViewModel : ObservableObject
                 InnerRadius = 56,
                 HoverPushout = 5,
                 Fill = new SolidColorPaint(SKColor.Parse(slice.ColorHex)),
-                Stroke = new SolidColorPaint(SKColor.Parse("#1A1A1A"), 2)
+                Stroke = new SolidColorPaint(SKColor.Parse("#1A1A1A"), 2),
+                ToolTipLabelFormatter = point => _currency.FormatAmount((decimal)point.Coordinate.PrimaryValue, _localization.CurrentCulture)
             });
         }
 
@@ -712,28 +728,24 @@ public partial class SavingsViewModel : ObservableObject
             return _localization.GetString(LocalizationKeys.SavingsGoalCompletedBadge);
         }
 
-        if (progress.DaysRemaining == 0)
+        if (progress.IsIndefinite || !progress.DaysRemaining.HasValue)
+        {
+            return _localization.GetString(LocalizationKeys.SavingsGoalNoDeadline);
+        }
+
+        if (progress.DaysRemaining.Value == 0)
         {
             return _localization.GetString(LocalizationKeys.SavingsGoalDueToday);
         }
 
-        if (progress.DaysRemaining > 0)
+        if (progress.DaysRemaining.Value > 0)
         {
-            return _localization.Format(LocalizationKeys.SavingsGoalDaysLeft, progress.DaysRemaining);
+            return _localization.Format(LocalizationKeys.SavingsGoalDaysLeft, progress.DaysRemaining.Value);
         }
 
-        return _localization.Format(LocalizationKeys.SavingsGoalOverdueDays, Math.Abs(progress.DaysRemaining));
+        return _localization.Format(LocalizationKeys.SavingsGoalOverdueDays, Math.Abs(progress.DaysRemaining.Value));
     }
 
-    private string ResolveTargetLabel(int? goalId)
-    {
-        if (!goalId.HasValue)
-        {
-            return _localization.GetString(LocalizationKeys.SavingsGeneralAccount);
-        }
-
-        var goal = _allGoals.FirstOrDefault(g => g.Id == goalId.Value);
-        return goal is not null ? goal.Name : _localization.GetString(LocalizationKeys.SavingsGeneralAccount);
-    }
+    private string ResolveGoalName(int goalId) =>
+        _allGoals.FirstOrDefault(g => g.Id == goalId)?.Name ?? string.Empty;
 }
-

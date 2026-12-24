@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FinanceTracker.Core.Data;
 using FinanceTracker.Core.Domain;
+using FinanceTracker.Currency;
 using FinanceTracker.Localization;
 using FinanceTracker.Model;
 using FinanceTracker.Services;
@@ -33,6 +34,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
     private readonly ICashFlowRepository _repository;
     private readonly IDialogService _dialogService;
     private readonly ILocalizationService _localization;
+    private readonly ICurrencyService _currency;
     private readonly CashFlowKind _kind;
     private readonly string _headerTitleKey;
     private readonly string _totalLabelKey;
@@ -83,11 +85,13 @@ public abstract partial class CashFlowViewModel : ObservableObject
         string valueColorHex,
         string defaultCategoryNameKey,
         string[] seedCategoryNameKeys,
-        ILocalizationService? localization = null)
+        ILocalizationService? localization = null,
+        ICurrencyService? currency = null)
     {
         _repository = repository;
         _dialogService = dialogService;
         _localization = localization ?? LocalizationService.Current;
+        _currency = currency ?? CurrencyService.Current;
         _kind = kind;
         _headerTitleKey = headerTitleKey;
         _totalLabelKey = totalLabelKey;
@@ -101,6 +105,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
         _selectedMonth = new DateTime(today.Year, today.Month, 1);
 
         _localization.LanguageChanged += OnLanguageChanged;
+        _currency.CurrencyChanged += OnCurrencyChanged;
     }
 
     private void OnLanguageChanged(object? sender, EventArgs e)
@@ -109,6 +114,12 @@ public abstract partial class CashFlowViewModel : ObservableObject
         OnPropertyChanged(nameof(TotalLabel));
         OnPropertyChanged(nameof(ValueToolTip));
         OnPropertyChanged(nameof(SelectedMonthDisplay));
+        RebuildSummaryAndChart();
+    }
+
+    private void OnCurrencyChanged(object? sender, EventArgs e)
+    {
+        RebuildSummaryAndChart();
     }
 
     [RelayCommand]
@@ -265,7 +276,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
         string confirmMessage = _localization.Format(
             LocalizationKeys.CashFlowRemoveConfirmMessage,
             displayName,
-            item.Value,
+            _currency.FormatAmount(item.Value, _localization.CurrentCulture),
             SelectedMonthDisplay,
             SelectedYearDisplay);
 
@@ -355,7 +366,8 @@ public abstract partial class CashFlowViewModel : ObservableObject
                 InnerRadius = 56,
                 HoverPushout = 6,
                 Fill = new SolidColorPaint(SKColor.Parse(item.ColorHex)),
-                Stroke = new SolidColorPaint(SKColor.Parse("#1A1A1A"), 2)
+                Stroke = new SolidColorPaint(SKColor.Parse("#1A1A1A"), 2),
+                ToolTipLabelFormatter = point => _currency.FormatAmount((decimal)point.Coordinate.PrimaryValue, _localization.CurrentCulture)
             });
         }
 

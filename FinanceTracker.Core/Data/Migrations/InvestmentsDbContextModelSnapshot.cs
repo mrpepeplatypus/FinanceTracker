@@ -224,7 +224,6 @@ partial class InvestmentsDbContextModelSnapshot : ModelSnapshot
                 .HasColumnName("period_type");
 
             b.Property<string>("StartDate")
-                .IsRequired()
                 .HasColumnType("TEXT")
                 .HasColumnName("start_date");
 
@@ -234,7 +233,6 @@ partial class InvestmentsDbContextModelSnapshot : ModelSnapshot
                 .HasColumnName("target_amount");
 
             b.Property<string>("TargetDate")
-                .IsRequired()
                 .HasColumnType("TEXT")
                 .HasColumnName("target_date");
 
@@ -267,7 +265,7 @@ partial class InvestmentsDbContextModelSnapshot : ModelSnapshot
                 .HasColumnType("TEXT")
                 .HasColumnName("tx_date");
 
-            b.Property<int?>("GoalId")
+            b.Property<int>("GoalId")
                 .HasColumnType("INTEGER")
                 .HasColumnName("goal_id");
 
@@ -297,7 +295,8 @@ partial class InvestmentsDbContextModelSnapshot : ModelSnapshot
             b.HasOne("FinanceTracker.Core.Domain.SavingsGoal", null)
                 .WithMany()
                 .HasForeignKey("GoalId")
-                .OnDelete(DeleteBehavior.SetNull);
+                .OnDelete(DeleteBehavior.Cascade)
+                .IsRequired();
         });
     }
 }

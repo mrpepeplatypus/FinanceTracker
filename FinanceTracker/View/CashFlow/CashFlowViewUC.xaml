@@ -5,6 +5,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:lvc2="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
              xmlns:loc="clr-namespace:FinanceTracker.Localization"
+             xmlns:curr="clr-namespace:FinanceTracker.Currency"
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="900"
              FontFamily="{StaticResource JetBrainsMono}"
@@ -74,7 +75,7 @@
                         <TextBlock Text="{Binding TotalLabel}"
                                    FontSize="10"
                                    Foreground="{StaticResource TextMutedBrush}"/>
-                        <TextBlock Text="{Binding TotalAmount, StringFormat='{}{0:N2} zł'}"
+                        <TextBlock Text="{curr:CurrencyAmount TotalAmount}"
                                    FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                    FontSize="19"
                                    Foreground="{Binding ValueColorHex}"
@@ -192,7 +193,7 @@
                                                        TextTrimming="CharacterEllipsis"/>
 
                                             <TextBlock Grid.Column="2"
-                                                       Text="{Binding Value, StringFormat='{}{0:N2} zł'}"
+                                                       Text="{curr:CurrencyAmount Value}"
                                                        VerticalAlignment="Center"
                                                        FontSize="12"
                                                        Foreground="{StaticResource TextSecondaryBrush}"
@@ -297,7 +298,7 @@
                                             Margin="0,0,10,0"
                                             VerticalAlignment="Center"
                                             ToolTip="{Binding DataContext.ValueToolTip, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                                        <TextBlock Text="{Binding Value, StringFormat='{}{0:N2} zł'}"
+                                        <TextBlock Text="{curr:CurrencyAmount Value}"
                                                    VerticalAlignment="Center"
                                                    FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                                    FontSize="14"

@@ -105,8 +105,8 @@ public sealed class InvestmentsDbContext : DbContext
             entity.Property(e => e.Name).HasColumnName("name").HasMaxLength(128).IsRequired();
             entity.Property(e => e.TargetAmount).HasColumnName("target_amount").HasConversion(decimalToText).IsRequired();
             entity.Property(e => e.PeriodType).HasColumnName("period_type").HasConversion<int>().IsRequired();
-            entity.Property(e => e.StartDate).HasColumnName("start_date").HasConversion(dateOnlyToIso).IsRequired();
-            entity.Property(e => e.TargetDate).HasColumnName("target_date").HasConversion(dateOnlyToIso).IsRequired();
+            entity.Property(e => e.StartDate).HasColumnName("start_date").HasConversion(dateOnlyToIso);
+            entity.Property(e => e.TargetDate).HasColumnName("target_date").HasConversion(dateOnlyToIso);
             entity.Property(e => e.ColorHex).HasColumnName("color_hex").HasMaxLength(16).IsRequired();
             entity.Property(e => e.Notes).HasColumnName("notes").HasMaxLength(256).IsRequired();
             entity.Property(e => e.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
@@ -123,14 +123,14 @@ public sealed class InvestmentsDbContext : DbContext
             entity.Property(e => e.Date).HasColumnName("tx_date").HasConversion(dateOnlyToIso).IsRequired();
             entity.Property(e => e.Type).HasColumnName("tx_type").HasConversion<int>().IsRequired();
             entity.Property(e => e.Amount).HasColumnName("amount").HasConversion(decimalToText).IsRequired();
-            entity.Property(e => e.GoalId).HasColumnName("goal_id");
+            entity.Property(e => e.GoalId).HasColumnName("goal_id").IsRequired();
             entity.Property(e => e.Notes).HasColumnName("notes").HasMaxLength(256).IsRequired();
             entity.Property(e => e.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
 
             entity.HasOne<SavingsGoal>()
                 .WithMany()
                 .HasForeignKey(e => e.GoalId)
-                .OnDelete(DeleteBehavior.SetNull);
+                .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasIndex(e => new { e.Date, e.Id }).HasDatabaseName("IX_savings_transactions_date");
             entity.HasIndex(e => e.GoalId).HasDatabaseName("IX_savings_transactions_goal_id");

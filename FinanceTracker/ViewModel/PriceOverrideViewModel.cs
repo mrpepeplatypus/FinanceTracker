@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FinanceTracker.Core.Domain;
@@ -9,7 +10,7 @@ public partial class PriceOverrideViewModel : ObservableObject
 {
     private readonly ILocalizationService _localization;
 
-    public IReadOnlyList<string> AvailableCurrencies { get; } = new[] { "PLN", "EUR", "USD", "GBP", "CHF" };
+    public ObservableCollection<string> AvailableCurrencies { get; } = new() { "PLN", "EUR", "USD", "GBP", "CHF" };
 
     public bool CanClearOverride { get; }
 
@@ -42,6 +43,11 @@ public partial class PriceOverrideViewModel : ObservableObject
         _ticker = ticker.Trim().ToUpperInvariant();
         _priceText = DecimalInputParser.FormatEditable(currentPrice);
         _currency = string.IsNullOrWhiteSpace(currency) ? "PLN" : currency.Trim().ToUpperInvariant();
+        if (!AvailableCurrencies.Contains(_currency, StringComparer.OrdinalIgnoreCase))
+        {
+            AvailableCurrencies.Add(_currency);
+        }
+
         CanClearOverride = hasExistingOverride;
     }
 

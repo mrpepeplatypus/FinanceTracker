@@ -94,6 +94,10 @@ public sealed class YahooFinanceMarketDataService : IMarketDataService
             {
                 lastTransientError = ex;
             }
+            catch (JsonException ex)
+            {
+                lastTransientError = new HttpRequestException("Yahoo Finance returned invalid JSON.", ex);
+            }
         }
 
         if (lastTransientError is not null)
@@ -171,7 +175,7 @@ public sealed class YahooFinanceMarketDataService : IMarketDataService
 
         if (matchedPrice is null)
         {
-            matchedPrice = TryGetDecimal(meta, "chartPreviousClose") ?? TryGetDecimal(meta, "regularMarketPrice");
+            matchedPrice = TryGetDecimal(meta, "chartPreviousClose");
         }
 
         if (matchedPrice is null or <= 0m)

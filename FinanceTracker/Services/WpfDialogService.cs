@@ -1,6 +1,7 @@
 using System.Windows;
 using FinanceTracker.Core.Domain;
 using FinanceTracker.Core.Services;
+using FinanceTracker.Currency;
 using FinanceTracker.Localization;
 using FinanceTracker.View.Dialogs;
 using FinanceTracker.View.InvestmentsView;
@@ -14,15 +15,18 @@ public sealed class WpfDialogService : IDialogService
     private readonly IMarketDataService? _marketDataService;
     private readonly IFxRateService? _fxRateService;
     private readonly ILocalizationService _localization;
+    private readonly ICurrencyService _currency;
 
     public WpfDialogService(
         IMarketDataService? marketDataService = null,
         IFxRateService? fxRateService = null,
-        ILocalizationService? localization = null)
+        ILocalizationService? localization = null,
+        ICurrencyService? currency = null)
     {
         _marketDataService = marketDataService;
         _fxRateService = fxRateService;
         _localization = localization ?? LocalizationService.Current;
+        _currency = currency ?? CurrencyService.Current;
     }
 
     public Task<InvestmentTransaction?> ShowTransactionDialogAsync(
@@ -78,7 +82,7 @@ public sealed class WpfDialogService : IDialogService
 
     public Task<SavingsGoal?> ShowSavingsGoalDialogAsync(SavingsGoal? existing = null)
     {
-        var vm = new SavingsGoalEditorViewModel(existing, _localization);
+        var vm = new SavingsGoalEditorViewModel(existing, _localization, currency: _currency);
         var dialog = new SavingsGoalDialogWindow
         {
             DataContext = vm,
@@ -96,7 +100,7 @@ public sealed class WpfDialogService : IDialogService
         IReadOnlyList<SavingsTransferTargetOption> targetOptions,
         int? preselectedGoalId = null)
     {
-        var vm = new SavingsTransferViewModel(initialType, targetOptions, preselectedGoalId, _localization);
+        var vm = new SavingsTransferViewModel(initialType, targetOptions, preselectedGoalId, _localization, currency: _currency);
         var dialog = new SavingsTransferDialogWindow
         {
             DataContext = vm,

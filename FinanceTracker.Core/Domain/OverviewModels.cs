@@ -57,6 +57,35 @@ public sealed record InvestmentGrowthSummary(
     public bool IsCashNegative => AvailableCashPln < 0m;
 }
 
+public sealed record SavingsGoalOverviewItem(
+    int GoalId,
+    string Name,
+    decimal SavedAmount,
+    decimal TargetAmount,
+    decimal CompletionRatio,
+    double ClampedProgressPercent,
+    string ColorHex,
+    SavingsPeriodType PeriodType,
+    bool IsCompleted,
+    bool IsOverdue,
+    bool IsIndefinite);
+
+public sealed record SavingsOverviewSummary(
+    decimal TotalSavedPln,
+    decimal TotalGoalsTargetPln,
+    decimal TotalRemainingPln,
+    decimal OverallCompletionRatio,
+    decimal PeriodDepositsPln,
+    decimal PeriodWithdrawalsPln,
+    decimal PeriodNetChangePln,
+    int ActiveGoalsCount,
+    int CompletedGoalsCount,
+    bool HasGoals,
+    IReadOnlyList<SavingsGoalOverviewItem> Goals)
+{
+    public bool IsPeriodNetPositive => PeriodNetChangePln >= 0m;
+}
+
 public sealed record OverviewSnapshot(
     OverviewPeriod Period,
     DateOnly? PeriodStart,
@@ -73,7 +102,8 @@ public sealed record OverviewSnapshot(
     decimal ChartYearTotalSpendingPln,
     IReadOnlyList<CategoryRankingItem> TopSpendings,
     IReadOnlyList<CategoryRankingItem> TopIncomes,
-    InvestmentGrowthSummary Investments)
+    InvestmentGrowthSummary Investments,
+    SavingsOverviewSummary Savings)
 {
     public bool IsBalancePositive => NetBalancePln >= 0m;
     public decimal ChartYearNetBalancePln => ChartYearTotalIncomePln - ChartYearTotalSpendingPln;

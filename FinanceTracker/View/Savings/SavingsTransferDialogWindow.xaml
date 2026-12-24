@@ -115,7 +115,7 @@
                     </StackPanel>
 
                     <StackPanel Margin="0,0,0,12">
-                        <TextBlock Text="{loc:Translate SavingsTransferDialog_AmountLabel}" Style="{StaticResource FieldLabelStyle}"/>
+                        <TextBlock Text="{Binding AmountLabel}" Style="{StaticResource FieldLabelStyle}"/>
                         <TextBox Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource DarkTextBoxStyle}"/>
                     </StackPanel>

@@ -2,10 +2,16 @@ using FinanceTracker.Core.Data;
 using FinanceTracker.Core.Domain;
 using FinanceTracker.Core.Services;
 using FinanceTracker.Localization;
+using FinanceTracker.View.Behaviors;
 using FinanceTracker.ViewModel;
 using LiveChartsCore.SkiaSharpView;
+using LiveChartsCore.SkiaSharpView.Painting;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
 using Xunit;
 
 namespace FinanceTracker.Tests;
@@ -285,8 +291,10 @@ public sealed class OverviewTests
 
         var cashFlowRepo = new SqliteCashFlowRepository(() => new InvestmentsDbContext(options));
         var investmentRepo = new SqliteInvestmentRepository(() => new InvestmentsDbContext(options));
+        var savingsRepo = new SqliteSavingsRepository(() => new InvestmentsDbContext(options));
         await cashFlowRepo.InitializeAsync();
         await investmentRepo.InitializeAsync();
+        await savingsRepo.InitializeAsync();
 
         await cashFlowRepo.SaveMonthAsync(CashFlowKind.Income, 2026, 12, new[]
         {
@@ -313,11 +321,27 @@ public sealed class OverviewTests
             ExchangeRateToPln = 1m
         });
 
+        var savedGoal = await savingsRepo.AddGoalAsync(new SavingsGoal
+        {
+            Name = "Emergency Fund",
+            TargetAmount = 10000m,
+            PeriodType = SavingsPeriodType.Indefinite,
+            ColorHex = "#2ECC71"
+        });
+        await savingsRepo.AddTransactionAsync(new SavingsTransaction
+        {
+            Date = new DateOnly(2026, 12, 10),
+            Type = SavingsTxType.Deposit,
+            Amount = 2500m,
+            GoalId = savedGoal.Id
+        });
+
         var localization = new LocalizationService();
         var vm = new DashboardViewModel(
             cashFlowRepo,
             investmentRepo,
             _analytics,
+            savingsRepo,
             localization,
             todayProvider: () => new DateOnly(2026, 12, 23));
 
@@ -332,9 +356,23 @@ public sealed class OverviewTests
         Assert.Equal("Rent", vm.TopSpendings[0].Name);
         Assert.Single(vm.TopIncomes);
         Assert.Equal(5000m, vm.CurrentPortfolioValuePln);
+        Assert.True(vm.HasSavingsGoals);
+        Assert.Equal(2500m, vm.SavingsTotalSavedPln);
+        Assert.Equal(10000m, vm.SavingsTotalTargetPln);
+        Assert.Equal(7500m, vm.SavingsTotalRemainingPln);
+        Assert.Equal(0.25m, vm.SavingsOverallCompletionRatio);
+        Assert.Equal(2500m, vm.SavingsPeriodNetChangePln);
+        Assert.Single(vm.SavingsGoals);
+        Assert.True(vm.SavingsGoals[0].IsIndefinite);
         Assert.True(vm.HasMonthlyChartData);
         Assert.Equal(2, vm.MonthlyCashFlowSeries.Length);
-        Assert.All(vm.MonthlyCashFlowSeries, s => Assert.True(Assert.IsType<ColumnSeries<double>>(s).IgnoresBarPosition));
+        Assert.All(vm.MonthlyCashFlowSeries, s =>
+        {
+            var col = Assert.IsType<ColumnSeries<double>>(s);
+            Assert.False(col.IgnoresBarPosition);
+            Assert.Null(col.Stroke);
+            Assert.IsType<LinearGradientPaint>(col.Fill);
+        });
 
         vm.SelectPeriodCommand.Execute(OverviewPeriod.AllTime);
         Assert.True(vm.IsAllTimePeriodSelected);
@@ -350,5 +388,222 @@ public sealed class OverviewTests
         Assert.Equal("Cała zapisana historia", vm.PeriodRangeDisplay);
         Assert.Equal("Przychody", vm.MonthlyCashFlowSeries[0].Name);
         Assert.Equal("Wydatki", vm.MonthlyCashFlowSeries[1].Name);
+        Assert.Contains("Aktywne: 1", vm.SavingsGoalsSummarySubtext);
+    }
+
+    [Fact]
+    public void BuildSnapshot_ComputesSavingsSummaryAcrossPeriods()
+    {
+        var today = new DateOnly(2026, 12, 20);
+        var goals = new[]
+        {
+            new SavingsGoal
+            {
+                Id = 1,
+                Name = "Emergency",
+                TargetAmount = 10000m,
+                PeriodType = SavingsPeriodType.Indefinite
+            },
+            new SavingsGoal
+            {
+                Id = 2,
+                Name = "Trip",
+                TargetAmount = 2000m,
+                PeriodType = SavingsPeriodType.Quarterly,
+                StartDate = new DateOnly(2026, 10, 1),
+                TargetDate = new DateOnly(2026, 12, 31)
+            }
+        };
+        var txs = new[]
+        {
+            new SavingsTransaction { Id = 1, Date = new DateOnly(2026, 1, 15), Type = SavingsTxType.Deposit, Amount = 4000m, GoalId = 1 },
+            new SavingsTransaction { Id = 2, Date = new DateOnly(2026, 12, 5), Type = SavingsTxType.Deposit, Amount = 2000m, GoalId = 2 },
+            new SavingsTransaction { Id = 3, Date = new DateOnly(2026, 12, 12), Type = SavingsTxType.Withdrawal, Amount = 500m, GoalId = 1 }
+        };
+
+        var monthSnap = _analytics.BuildSnapshot(
+            Array.Empty<CashFlowItem>(),
+            Array.Empty<InvestmentTransaction>(),
+            new Dictionary<string, MarketPriceEntry>(),
+            new Dictionary<string, decimal>(),
+            OverviewPeriod.Month,
+            2026,
+            today,
+            goals,
+            txs).Savings;
+
+        Assert.True(monthSnap.HasGoals);
+        Assert.Equal(5500m, monthSnap.TotalSavedPln);
+        Assert.Equal(12000m, monthSnap.TotalGoalsTargetPln);
+        Assert.Equal(6500m, monthSnap.TotalRemainingPln);
+        Assert.Equal(5500m / 12000m, monthSnap.OverallCompletionRatio, precision: 6);
+        Assert.Equal(2000m, monthSnap.PeriodDepositsPln);
+        Assert.Equal(500m, monthSnap.PeriodWithdrawalsPln);
+        Assert.Equal(1500m, monthSnap.PeriodNetChangePln);
+        Assert.Equal(1, monthSnap.ActiveGoalsCount);
+        Assert.Equal(1, monthSnap.CompletedGoalsCount);
+
+        var allTimeSnap = _analytics.BuildSnapshot(
+            Array.Empty<CashFlowItem>(),
+            Array.Empty<InvestmentTransaction>(),
+            new Dictionary<string, MarketPriceEntry>(),
+            new Dictionary<string, decimal>(),
+            OverviewPeriod.AllTime,
+            2026,
+            today,
+            goals,
+            txs).Savings;
+
+        Assert.Equal(6000m, allTimeSnap.PeriodDepositsPln);
+        Assert.Equal(500m, allTimeSnap.PeriodWithdrawalsPln);
+        Assert.Equal(5500m, allTimeSnap.PeriodNetChangePln);
+    }
+
+    [Fact]
+    public void BuildSnapshot_SpecificPastMonth_FiltersCashFlowAndUsesHistoricalInvestmentSnapshot()
+    {
+        var today = new DateOnly(2026, 12, 24);
+        var cashFlow = new[]
+        {
+            new CashFlowItem { Year = 2026, Month = 11, Kind = CashFlowKind.Income, Name = "Job", Value = 6000m },
+            new CashFlowItem { Year = 2026, Month = 11, Kind = CashFlowKind.Spending, Name = "Rent", Value = 2500m },
+            new CashFlowItem { Year = 2026, Month = 12, Kind = CashFlowKind.Income, Name = "Job", Value = 9000m }
+        };
+        var txs = new[]
+        {
+            new InvestmentTransaction { Id = 1, Date = new DateOnly(2026, 10, 5), Type = InvestmentTxType.Deposit, UnitPrice = 5000m },
+            new InvestmentTransaction { Id = 2, Date = new DateOnly(2026, 11, 10), Type = InvestmentTxType.Deposit, UnitPrice = 1000m },
+            new InvestmentTransaction { Id = 3, Date = new DateOnly(2026, 12, 10), Type = InvestmentTxType.Deposit, UnitPrice = 2000m }
+        };
+
+        var snap = _analytics.BuildSnapshot(
+            cashFlow,
+            txs,
+            new Dictionary<string, MarketPriceEntry>(),
+            new Dictionary<string, decimal>(),
+            OverviewPeriod.Month,
+            2026,
+            today,
+            selectedMonth: new DateOnly(2026, 11, 1));
+
+        Assert.Equal(new DateOnly(2026, 11, 1), snap.PeriodStart);
+        Assert.Equal(new DateOnly(2026, 11, 30), snap.PeriodEnd);
+        Assert.Equal(6000m, snap.TotalIncomePln);
+        Assert.Equal(2500m, snap.TotalSpendingPln);
+        Assert.Equal(3500m, snap.NetBalancePln);
+        Assert.Equal(5000m, snap.Investments.StartValuePln);
+        Assert.Equal(6000m, snap.Investments.EndValuePln);
+        Assert.Equal(1000m, snap.Investments.PeriodNetContributionsPln);
+        Assert.True(snap.Investments.HistoryPoints.Count >= 2);
+        Assert.False(snap.Investments.HistoryPoints[^1].IsCurrentMarketSnapshot);
+        Assert.Equal(new DateOnly(2026, 11, 30), snap.Investments.HistoryPoints[^1].Date);
+    }
+
+    [Fact]
+    public async Task DashboardViewModel_MonthAndYearSelection_UpdatesPeriodAndSyncsChartYear()
+    {
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync();
+        var options = new DbContextOptionsBuilder<InvestmentsDbContext>()
+            .UseSqlite(conn)
+            .Options;
+
+        var cashFlowRepo = new SqliteCashFlowRepository(() => new InvestmentsDbContext(options));
+        var investmentRepo = new SqliteInvestmentRepository(() => new InvestmentsDbContext(options));
+        await cashFlowRepo.InitializeAsync();
+        await investmentRepo.InitializeAsync();
+
+        await cashFlowRepo.SaveMonthAsync(CashFlowKind.Income, 2026, 12, new[]
+        {
+            new CashFlowItem { Name = "Job", Value = 4000m }
+        });
+        await cashFlowRepo.SaveMonthAsync(CashFlowKind.Income, 2025, 11, new[]
+        {
+            new CashFlowItem { Name = "Freelance", Value = 7500m }
+        });
+
+        var localization = new LocalizationService();
+        var vm = new DashboardViewModel(
+            cashFlowRepo,
+            investmentRepo,
+            _analytics,
+            localization: localization,
+            todayProvider: () => new DateOnly(2026, 12, 24));
+
+        await vm.LoadAsync();
+
+        Assert.Equal(12, vm.MonthOptions.Count);
+        Assert.Equal(12, vm.SelectedPeriodMonth);
+        Assert.Equal(2026, vm.SelectedPeriodYear);
+        Assert.Contains(2025, vm.AvailablePeriodYears);
+        Assert.Equal(4000m, vm.TotalIncomePln);
+
+        vm.SelectedPeriodYear = 2025;
+        vm.SelectedMonthOption = vm.MonthOptions.Single(o => o.Month == 11);
+
+        Assert.Equal(11, vm.SelectedPeriodMonth);
+        Assert.Equal(2025, vm.SelectedChartYear);
+        Assert.Equal(7500m, vm.TotalIncomePln);
+        Assert.Equal("November 2025", vm.PeriodRangeDisplay);
+
+        vm.NextPeriodMonthCommand.Execute(null);
+        Assert.Equal(12, vm.SelectedPeriodMonth);
+        Assert.Equal(2025, vm.SelectedPeriodYear);
+
+        vm.NextPeriodMonthCommand.Execute(null);
+        Assert.Equal(1, vm.SelectedPeriodMonth);
+        Assert.Equal(2026, vm.SelectedPeriodYear);
+        Assert.Equal(2026, vm.SelectedChartYear);
+
+        localization.SetLanguage(AppLanguage.Polish);
+        Assert.Equal("Styczeń", vm.SelectedMonthOption?.DisplayName);
+    }
+
+    [Fact]
+    public void SmoothScrollBehavior_MouseWheelOverInlineRun_DoesNotThrowInvalidOperationException()
+    {
+        Exception? caught = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var run = new Run("Year net: -255.00 zł");
+                var textBlock = new TextBlock();
+                textBlock.Inlines.Add(run);
+
+                var stack = new StackPanel { Height = 2000 };
+                stack.Children.Add(textBlock);
+
+                var scrollViewer = new ScrollViewer
+                {
+                    Width = 400,
+                    Height = 200,
+                    Content = stack
+                };
+                SmoothScrollBehavior.SetIsEnabled(scrollViewer, true);
+
+                scrollViewer.Measure(new Size(400, 200));
+                scrollViewer.Arrange(new Rect(0, 0, 400, 200));
+                scrollViewer.UpdateLayout();
+
+                var args = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120)
+                {
+                    RoutedEvent = UIElement.PreviewMouseWheelEvent,
+                    Source = run
+                };
+
+                scrollViewer.RaiseEvent(args);
+            }
+            catch (Exception ex)
+            {
+                caught = ex;
+            }
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(caught);
     }
 }

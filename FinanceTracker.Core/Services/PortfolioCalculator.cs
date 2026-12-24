@@ -83,6 +83,7 @@ public sealed class PortfolioCalculator : IPortfolioCalculator
         decimal realizedProfitLossPln = 0m;
         decimal netDepositedCapitalPln = 0m;
         decimal closedCostBasisPln = 0m;
+        decimal peakExternalCapitalPln = 0m;
         decimal totalDividendsAndInterestPln = 0m;
 
         // Order same-day entries logically so a backdated buy still precedes a same-day sell.
@@ -96,9 +97,9 @@ public sealed class PortfolioCalculator : IPortfolioCalculator
             string ticker = NormalizeTicker(tx.Ticker);
             string currency = NormalizeCurrency(tx.Currency);
             decimal fxRate = tx.ExchangeRateToPln > 0m ? tx.ExchangeRateToPln : 1m;
-            if (!string.Equals(currency, BaseCurrency, StringComparison.OrdinalIgnoreCase) && fxRate > 0m)
+            if (!string.Equals(currency, BaseCurrency, StringComparison.OrdinalIgnoreCase) && tx.ExchangeRateToPln > 0m)
             {
-                txFxFallback[currency] = fxRate;
+                txFxFallback[currency] = tx.ExchangeRateToPln;
             }
 
             switch (tx.Type)
@@ -186,6 +187,13 @@ public sealed class PortfolioCalculator : IPortfolioCalculator
                     realizedProfitLossPln -= withdrawalFeePln;
                     break;
             }
+
+            // Track peak out-of-pocket capital (deposits plus any unrecorded cash deficit) for stable ROI.
+            decimal externalCapitalPln = netDepositedCapitalPln + Math.Max(0m, -availableCashPln);
+            if (externalCapitalPln > peakExternalCapitalPln)
+            {
+                peakExternalCapitalPln = externalCapitalPln;
+            }
         }
 
         var activePositions = positions.Values
@@ -235,11 +243,9 @@ public sealed class PortfolioCalculator : IPortfolioCalculator
         decimal totalProfitLossPln = unrealizedProfitLossPln + realizedProfitLossPln;
         decimal totalPortfolioValuePln = holdingsMarketValuePln + Math.Max(0m, availableCashPln);
 
-        decimal returnDenominator = Math.Max(netDepositedCapitalPln, openCostBasisPln);
-        if (returnDenominator <= 0m)
-        {
-            returnDenominator = closedCostBasisPln;
-        }
+        decimal returnDenominator = peakExternalCapitalPln > 0m
+            ? peakExternalCapitalPln
+            : Math.Max(openCostBasisPln, closedCostBasisPln);
 
         decimal totalProfitLossPercent = returnDenominator > 0m
             ? totalProfitLossPln / returnDenominator

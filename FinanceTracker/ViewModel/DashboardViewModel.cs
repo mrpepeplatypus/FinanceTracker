@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using FinanceTracker.Core.Data;
 using FinanceTracker.Core.Domain;
 using FinanceTracker.Core.Services;
+using FinanceTracker.Currency;
 using FinanceTracker.Localization;
 using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
@@ -13,14 +14,20 @@ using SkiaSharp;
 
 namespace FinanceTracker.ViewModel;
 
+public sealed record OverviewMonthOption(int Month, string DisplayName);
+
 public partial class DashboardViewModel : ObservableObject
 {
     private const int TopRankingLimit = 5;
+    private const int TopSavingsGoalsLimit = 5;
+    private const int DefaultYearLookback = 5;
 
     private readonly ICashFlowRepository _cashFlowRepository;
     private readonly IInvestmentRepository _investmentRepository;
+    private readonly ISavingsRepository? _savingsRepository;
     private readonly IOverviewAnalyticsService _analyticsService;
     private readonly ILocalizationService _localization;
+    private readonly ICurrencyService _currency;
     private readonly Func<DateOnly> _todayProvider;
 
     private IReadOnlyList<CashFlowItem> _cachedCashFlow = Array.Empty<CashFlowItem>();
@@ -29,11 +36,17 @@ public partial class DashboardViewModel : ObservableObject
         new Dictionary<string, MarketPriceEntry>(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyDictionary<string, decimal> _cachedFxRates =
         new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<SavingsGoal> _cachedSavingsGoals = Array.Empty<SavingsGoal>();
+    private IReadOnlyList<SavingsTransaction> _cachedSavingsTransactions = Array.Empty<SavingsTransaction>();
 
     private OverviewSnapshot? _currentSnapshot;
+    private bool _suppressRebuild;
 
     public ObservableCollection<CategoryRankingItem> TopSpendings { get; } = new();
     public ObservableCollection<CategoryRankingItem> TopIncomes { get; } = new();
+    public ObservableCollection<SavingsGoalOverviewItem> SavingsGoals { get; } = new();
+    public ObservableCollection<OverviewMonthOption> MonthOptions { get; } = new();
+    public ObservableCollection<int> AvailablePeriodYears { get; } = new();
 
     public SolidColorPaint ChartTooltipBackground { get; } = new(SKColor.Parse("#1C1C1C"));
     public SolidColorPaint ChartTooltipText { get; } = new(SKColor.Parse("#E8E8E8"));
@@ -48,6 +61,15 @@ public partial class DashboardViewModel : ObservableObject
 
     [ObservableProperty]
     private int _selectedChartYear;
+
+    [ObservableProperty]
+    private int _selectedPeriodMonth;
+
+    [ObservableProperty]
+    private int _selectedPeriodYear;
+
+    [ObservableProperty]
+    private OverviewMonthOption? _selectedMonthOption;
 
     [ObservableProperty]
     private string _periodRangeDisplay = string.Empty;
@@ -176,6 +198,34 @@ public partial class DashboardViewModel : ObservableObject
     private Axis[] _walletGrowthYAxes = Array.Empty<Axis>();
 
     [ObservableProperty]
+    private decimal _savingsTotalSavedPln;
+
+    [ObservableProperty]
+    private decimal _savingsTotalTargetPln;
+
+    [ObservableProperty]
+    private decimal _savingsTotalRemainingPln;
+
+    [ObservableProperty]
+    private decimal _savingsOverallCompletionRatio;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSavingsPeriodNetPositive))]
+    private decimal _savingsPeriodNetChangePln;
+
+    [ObservableProperty]
+    private bool _hasSavingsGoals;
+
+    [ObservableProperty]
+    private string _savingsGoalsSummarySubtext = string.Empty;
+
+    [ObservableProperty]
+    private string _savingsOverallProgressSubtext = string.Empty;
+
+    [ObservableProperty]
+    private string _savingsPeriodBreakdownSubtext = string.Empty;
+
+    [ObservableProperty]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -197,6 +247,7 @@ public partial class DashboardViewModel : ObservableObject
         : IsInvestmentPeriodProfit;
     public bool IsInvestmentTotalProfit => InvestmentTotalProfitLossPln >= 0m;
     public bool IsCashNegative => AvailableCashPln < 0m;
+    public bool IsSavingsPeriodNetPositive => SavingsPeriodNetChangePln >= 0m;
 
     public bool HasTopSpendings => TopSpendings.Count > 0;
     public bool HasTopIncomes => TopIncomes.Count > 0;
@@ -206,22 +257,41 @@ public partial class DashboardViewModel : ObservableObject
         ICashFlowRepository cashFlowRepository,
         IInvestmentRepository investmentRepository,
         IOverviewAnalyticsService analyticsService,
+        ISavingsRepository? savingsRepository = null,
         ILocalizationService? localization = null,
-        Func<DateOnly>? todayProvider = null)
+        Func<DateOnly>? todayProvider = null,
+        ICurrencyService? currency = null)
     {
         _cashFlowRepository = cashFlowRepository;
         _investmentRepository = investmentRepository;
+        _savingsRepository = savingsRepository;
         _analyticsService = analyticsService;
         _localization = localization ?? LocalizationService.Current;
+        _currency = currency ?? CurrencyService.Current;
         _todayProvider = todayProvider ?? (() => DateOnly.FromDateTime(DateTime.Today));
 
-        _selectedChartYear = _todayProvider().Year;
+        var today = _todayProvider();
+        _selectedPeriodMonth = today.Month;
+        _selectedPeriodYear = today.Year;
+        _selectedChartYear = today.Year;
         _localization.LanguageChanged += OnLanguageChanged;
+        _currency.CurrencyChanged += OnCurrencyChanged;
 
+        RebuildMonthOptions();
+        RebuildAvailablePeriodYears();
         RebuildSnapshot();
     }
 
     private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        RebuildMonthOptions();
+        if (_currentSnapshot is not null)
+        {
+            ApplySnapshot(_currentSnapshot);
+        }
+    }
+
+    private void OnCurrencyChanged(object? sender, EventArgs e)
     {
         if (_currentSnapshot is not null)
         {
@@ -231,11 +301,76 @@ public partial class DashboardViewModel : ObservableObject
 
     partial void OnSelectedPeriodChanged(OverviewPeriod value)
     {
-        RebuildSnapshot();
+        if (!_suppressRebuild)
+        {
+            RebuildSnapshot();
+        }
     }
 
     partial void OnSelectedChartYearChanged(int value)
     {
+        if (!_suppressRebuild)
+        {
+            RebuildSnapshot();
+        }
+    }
+
+    partial void OnSelectedMonthOptionChanged(OverviewMonthOption? value)
+    {
+        if (_suppressRebuild || value is null)
+        {
+            return;
+        }
+
+        if (SelectedPeriodMonth != value.Month)
+        {
+            SelectedPeriodMonth = value.Month;
+        }
+    }
+
+    partial void OnSelectedPeriodMonthChanged(int value)
+    {
+        int clamped = Math.Clamp(value, 1, 12);
+        if (clamped != value)
+        {
+            SelectedPeriodMonth = clamped;
+            return;
+        }
+
+        SyncSelectedMonthOption(clamped);
+
+        if (!_suppressRebuild)
+        {
+            RebuildSnapshot();
+        }
+    }
+
+    partial void OnSelectedPeriodYearChanged(int value)
+    {
+        int clamped = Math.Clamp(value, 1, 9999);
+        if (clamped != value)
+        {
+            SelectedPeriodYear = clamped;
+            return;
+        }
+
+        EnsureYearAvailable(clamped);
+
+        if (_suppressRebuild)
+        {
+            return;
+        }
+
+        _suppressRebuild = true;
+        try
+        {
+            SelectedChartYear = clamped;
+        }
+        finally
+        {
+            _suppressRebuild = false;
+        }
+
         RebuildSnapshot();
     }
 
@@ -252,19 +387,32 @@ public partial class DashboardViewModel : ObservableObject
         {
             await _cashFlowRepository.InitializeAsync();
             await _investmentRepository.InitializeAsync();
+            if (_savingsRepository is not null)
+            {
+                await _savingsRepository.InitializeAsync();
+            }
 
             var cashFlowTask = _cashFlowRepository.GetAllAsync();
             var txTask = _investmentRepository.GetAllTransactionsAsync();
             var pricesTask = _investmentRepository.GetAllMarketPricesAsync();
             var fxTask = _investmentRepository.GetAllFxRatesAsync();
+            var savingsGoalsTask = _savingsRepository is not null
+                ? _savingsRepository.GetAllGoalsAsync()
+                : Task.FromResult<IReadOnlyList<SavingsGoal>>(Array.Empty<SavingsGoal>());
+            var savingsTxTask = _savingsRepository is not null
+                ? _savingsRepository.GetAllTransactionsAsync()
+                : Task.FromResult<IReadOnlyList<SavingsTransaction>>(Array.Empty<SavingsTransaction>());
 
-            await Task.WhenAll(cashFlowTask, txTask, pricesTask, fxTask);
+            await Task.WhenAll(cashFlowTask, txTask, pricesTask, fxTask, savingsGoalsTask, savingsTxTask);
 
             _cachedCashFlow = cashFlowTask.Result;
             _cachedTransactions = txTask.Result;
             _cachedMarketPrices = pricesTask.Result;
             _cachedFxRates = fxTask.Result;
+            _cachedSavingsGoals = savingsGoalsTask.Result;
+            _cachedSavingsTransactions = savingsTxTask.Result;
 
+            RebuildAvailablePeriodYears();
             RebuildSnapshot();
             StatusMessage = string.Empty;
         }
@@ -280,6 +428,12 @@ public partial class DashboardViewModel : ObservableObject
 
     [RelayCommand]
     private void SelectPeriod(OverviewPeriod period) => SelectedPeriod = period;
+
+    [RelayCommand]
+    private void PreviousPeriodMonth() => ShiftPeriodMonth(-1);
+
+    [RelayCommand]
+    private void NextPeriodMonth() => ShiftPeriodMonth(1);
 
     [RelayCommand]
     private void PreviousChartYear()
@@ -299,8 +453,154 @@ public partial class DashboardViewModel : ObservableObject
         }
     }
 
+    private void ShiftPeriodMonth(int deltaMonths)
+    {
+        var current = new DateOnly(SelectedPeriodYear, SelectedPeriodMonth, 1);
+        if ((deltaMonths < 0 && current.Year == 1 && current.Month == 1) ||
+            (deltaMonths > 0 && current.Year == 9999 && current.Month == 12))
+        {
+            return;
+        }
+
+        var next = current.AddMonths(deltaMonths);
+        bool yearChanged = next.Year != SelectedPeriodYear;
+
+        _suppressRebuild = true;
+        try
+        {
+            SelectedPeriodYear = next.Year;
+            SelectedPeriodMonth = next.Month;
+            if (yearChanged)
+            {
+                SelectedChartYear = next.Year;
+            }
+        }
+        finally
+        {
+            _suppressRebuild = false;
+        }
+
+        RebuildSnapshot();
+    }
+
+    private void RebuildMonthOptions()
+    {
+        _suppressRebuild = true;
+        try
+        {
+            MonthOptions.Clear();
+            for (int m = 1; m <= 12; m++)
+            {
+                MonthOptions.Add(new OverviewMonthOption(m, CapitalizeFirst(_localization.GetMonthName(m))));
+            }
+
+            SyncSelectedMonthOption(SelectedPeriodMonth);
+        }
+        finally
+        {
+            _suppressRebuild = false;
+        }
+    }
+
+    private void SyncSelectedMonthOption(int month)
+    {
+        var match = MonthOptions.FirstOrDefault(o => o.Month == month);
+        if (!Equals(SelectedMonthOption, match))
+        {
+            bool previous = _suppressRebuild;
+            _suppressRebuild = true;
+            try
+            {
+                SelectedMonthOption = match;
+            }
+            finally
+            {
+                _suppressRebuild = previous;
+            }
+        }
+    }
+
+    private void RebuildAvailablePeriodYears()
+    {
+        var today = _todayProvider();
+        int minYear = today.Year - DefaultYearLookback;
+        int maxYear = today.Year + 1;
+
+        foreach (var item in _cachedCashFlow)
+        {
+            if (item.Year is >= 1 and <= 9999)
+            {
+                minYear = Math.Min(minYear, item.Year);
+                maxYear = Math.Max(maxYear, item.Year);
+            }
+        }
+
+        foreach (var tx in _cachedTransactions)
+        {
+            minYear = Math.Min(minYear, tx.Date.Year);
+            maxYear = Math.Max(maxYear, tx.Date.Year);
+        }
+
+        foreach (var tx in _cachedSavingsTransactions)
+        {
+            minYear = Math.Min(minYear, tx.Date.Year);
+            maxYear = Math.Max(maxYear, tx.Date.Year);
+        }
+
+        minYear = Math.Max(1, Math.Min(minYear, SelectedPeriodYear));
+        maxYear = Math.Min(9999, Math.Max(maxYear, SelectedPeriodYear));
+
+        var desired = new List<int>(maxYear - minYear + 1);
+        for (int y = maxYear; y >= minYear; y--)
+        {
+            desired.Add(y);
+        }
+
+        if (AvailablePeriodYears.SequenceEqual(desired))
+        {
+            return;
+        }
+
+        bool previous = _suppressRebuild;
+        _suppressRebuild = true;
+        try
+        {
+            int currentYear = SelectedPeriodYear;
+            AvailablePeriodYears.Clear();
+            foreach (int y in desired)
+            {
+                AvailablePeriodYears.Add(y);
+            }
+
+            // Re-affirm selection so ComboBox keeps the bound year after ItemsSource resets.
+            OnPropertyChanged(nameof(SelectedPeriodYear));
+            SelectedPeriodYear = currentYear;
+        }
+        finally
+        {
+            _suppressRebuild = previous;
+        }
+    }
+
+    private void EnsureYearAvailable(int year)
+    {
+        if (AvailablePeriodYears.Contains(year))
+        {
+            return;
+        }
+
+        int insertIndex = 0;
+        while (insertIndex < AvailablePeriodYears.Count && AvailablePeriodYears[insertIndex] > year)
+        {
+            insertIndex++;
+        }
+
+        AvailablePeriodYears.Insert(insertIndex, year);
+    }
+
     private void RebuildSnapshot()
     {
+        var selectedMonth = new DateOnly(SelectedPeriodYear, SelectedPeriodMonth, 1);
         var snapshot = _analyticsService.BuildSnapshot(
             _cachedCashFlow,
             _cachedTransactions,
@@ -308,7 +608,10 @@ public partial class DashboardViewModel : ObservableObject
             _cachedFxRates,
             SelectedPeriod,
             SelectedChartYear,
-            _todayProvider());
+            _todayProvider(),
+            _cachedSavingsGoals,
+            _cachedSavingsTransactions,
+            selectedMonth);
 
         _currentSnapshot = snapshot;
         ApplySnapshot(snapshot);
@@ -369,17 +672,53 @@ public partial class DashboardViewModel : ObservableObject
             : inv.HasWalletGrowthPercent
                 ? _localization.Format(
                     LocalizationKeys.OverviewPeriodGrowthPrefix,
-                    inv.WalletGrowthPln,
+                    _currency.FormatSignedAmount(inv.WalletGrowthPln, _localization.CurrentCulture),
                     inv.WalletGrowthPercent)
                 : _localization.Format(
                     LocalizationKeys.OverviewPeriodPlPrefix,
-                    inv.PeriodProfitLossPln,
+                    _currency.FormatSignedAmount(inv.PeriodProfitLossPln, _localization.CurrentCulture),
                     inv.PeriodReturnPercent);
 
-        InvestmentStartSubtext = _localization.Format(LocalizationKeys.OverviewFromStartValue, inv.StartValuePln);
+        InvestmentStartSubtext = _localization.Format(
+            LocalizationKeys.OverviewFromStartValue,
+            _currency.FormatAmount(inv.StartValuePln, _localization.CurrentCulture));
         InvestmentTxCountSubtext = _localization.Format(LocalizationKeys.OverviewTransactionsCount, inv.PeriodTransactionCount);
 
         RebuildWalletGrowthChart(inv, snapshot.Period);
+        ApplySavingsSummary(snapshot.Savings);
+    }
+
+    private void ApplySavingsSummary(SavingsOverviewSummary savings)
+    {
+        SavingsTotalSavedPln = savings.TotalSavedPln;
+        SavingsTotalTargetPln = savings.TotalGoalsTargetPln;
+        SavingsTotalRemainingPln = savings.TotalRemainingPln;
+        SavingsOverallCompletionRatio = savings.OverallCompletionRatio;
+        SavingsPeriodNetChangePln = savings.PeriodNetChangePln;
+        HasSavingsGoals = savings.HasGoals;
+
+        SavingsGoalsSummarySubtext = _localization.Format(
+            LocalizationKeys.SavingsGoalsSummary,
+            savings.ActiveGoalsCount,
+            savings.CompletedGoalsCount);
+
+        SavingsOverallProgressSubtext = _localization.Format(
+            LocalizationKeys.SavingsOverallProgressSubtext,
+            savings.TotalSavedPln,
+            savings.TotalGoalsTargetPln,
+            _currency.Symbol);
+
+        SavingsPeriodBreakdownSubtext = _localization.Format(
+            LocalizationKeys.SavingsMonthlyBreakdown,
+            savings.PeriodDepositsPln,
+            savings.PeriodWithdrawalsPln,
+            _currency.Symbol);
+
+        SavingsGoals.Clear();
+        foreach (var goal in savings.Goals.Take(TopSavingsGoalsLimit))
+        {
+            SavingsGoals.Add(goal);
+        }
     }
 
     private void ApplyRankings(OverviewSnapshot snapshot)
@@ -415,33 +754,36 @@ public partial class DashboardViewModel : ObservableObject
             .Select(m => _localization.GetAbbreviatedMonthName(m))
             .ToArray();
 
-        // Wider green income bars sit behind narrower red spending bars so both remain visible even when equal or reversed.
         MonthlyCashFlowSeries = new ISeries[]
         {
             new ColumnSeries<double>
             {
                 Name = _localization.GetString(LocalizationKeys.OverviewLegendIncomes),
                 Values = incomeValues,
-                IgnoresBarPosition = true,
-                MaxBarWidth = 28,
-                Rx = 4,
-                Ry = 4,
-                ZIndex = 1,
-                Fill = new SolidColorPaint(new SKColor(76, 175, 80, 185)),
-                Stroke = new SolidColorPaint(SKColor.Parse("#51CD59"), 1.5f),
+                MaxBarWidth = 14,
+                Padding = 2.5,
+                Rx = 3.5,
+                Ry = 3.5,
+                Fill = new LinearGradientPaint(
+                    new[] { SKColor.Parse("#52C767"), SKColor.Parse("#2B7A39") },
+                    new SKPoint(0.5f, 0f),
+                    new SKPoint(0.5f, 1f)),
+                Stroke = null,
                 YToolTipLabelFormatter = point => FormatTooltipCurrency(point.Coordinate.PrimaryValue)
             },
             new ColumnSeries<double>
             {
                 Name = _localization.GetString(LocalizationKeys.OverviewLegendSpendings),
                 Values = spendingValues,
-                IgnoresBarPosition = true,
-                MaxBarWidth = 17,
-                Rx = 4,
-                Ry = 4,
-                ZIndex = 2,
-                Fill = new SolidColorPaint(new SKColor(239, 83, 80, 225)),
-                Stroke = new SolidColorPaint(SKColor.Parse("#FF7976"), 1.5f),
+                MaxBarWidth = 14,
+                Padding = 2.5,
+                Rx = 3.5,
+                Ry = 3.5,
+                Fill = new LinearGradientPaint(
+                    new[] { SKColor.Parse("#EF6461"), SKColor.Parse("#B0302E") },
+                    new SKPoint(0.5f, 0f),
+                    new SKPoint(0.5f, 1f)),
+                Stroke = null,
                 YToolTipLabelFormatter = point => FormatTooltipCurrency(point.Coordinate.PrimaryValue)
             }
         };
@@ -466,7 +808,8 @@ public partial class DashboardViewModel : ObservableObject
                 MinLimit = 0,
                 LabelsPaint = new SolidColorPaint(SKColor.Parse("#888888")),
                 TextSize = 11,
-                SeparatorsPaint = new SolidColorPaint(SKColor.Parse("#2E2E2E"), 1),
+                SeparatorsPaint = new SolidColorPaint(SKColor.Parse("#2A2A2A"), 1),
+                ZeroPaint = new SolidColorPaint(SKColor.Parse("#3A3A3A"), 1),
                 Labeler = FormatAxisCurrency
             }
         };
@@ -585,24 +928,11 @@ public partial class DashboardViewModel : ObservableObject
             : monthAbbr;
     }
 
-    private string FormatAxisCurrency(double value)
-    {
-        double abs = Math.Abs(value);
-        if (abs >= 1_000_000)
-        {
-            return $"{(value / 1_000_000d).ToString("0.#", _localization.CurrentCulture)}M zł";
-        }
-
-        if (abs >= 10_000)
-        {
-            return $"{(value / 1_000d).ToString("0.#", _localization.CurrentCulture)}k zł";
-        }
-
-        return $"{value.ToString("N0", _localization.CurrentCulture)} zł";
-    }
+    private string FormatAxisCurrency(double value) =>
+        _currency.FormatCompactAmount(value, _localization.CurrentCulture);
 
     private string FormatTooltipCurrency(double value) =>
-        $"{value.ToString("N2", _localization.CurrentCulture)} zł";
+        _currency.FormatAmount((decimal)value, _localization.CurrentCulture);
 
     private string CapitalizeFirst(string value)
     {

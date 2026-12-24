@@ -71,7 +71,7 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="{loc:Translate SavingsGoalDialog_TargetLabel}" Style="{StaticResource FieldLabelStyle}"/>
+                            <TextBlock Text="{Binding TargetAmountLabel}" Style="{StaticResource FieldLabelStyle}"/>
                             <TextBox Text="{Binding TargetAmountText, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource DarkTextBoxStyle}"/>
                         </StackPanel>
@@ -97,7 +97,8 @@
                         </StackPanel>
                     </Grid>
 
-                    <Grid Margin="0,0,0,12">
+                    <Grid Margin="0,0,0,12"
+                          Visibility="{Binding ShowsDates, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="12"/>
