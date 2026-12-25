@@ -14,6 +14,7 @@
         xmlns:loc="clr-namespace:FinanceTracker.Localization"
         mc:Ignorable="d"
         Title="FinanceTracker" Height="450" Width="800"
+        Icon="pack://application:,,,/AppIcon.ico"
         Language="{Binding CurrentXmlLanguage, Source={x:Static loc:LocalizationService.Current}}"
         Background="{StaticResource AppBgBrush}">
     <WindowChrome.WindowChrome>
