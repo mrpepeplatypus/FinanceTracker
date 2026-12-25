@@ -28,4 +28,6 @@ public interface IDialogService
         int? preselectedGoalId = null);
 
     bool Confirm(string title, string message);
+
+    bool ConfirmWithDelay(string title, string message, int delaySeconds = 5);
 }

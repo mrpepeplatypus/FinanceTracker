@@ -52,6 +52,8 @@ public sealed class SavingsTests
         }
 
         public bool Confirm(string title, string message) => NextConfirmResult;
+
+        public bool ConfirmWithDelay(string title, string message, int delaySeconds = 5) => NextConfirmResult;
     }
 
     private static async Task<(SqliteConnection Connection, SqliteSavingsRepository Repository)> CreateInMemoryRepoAsync()

@@ -122,6 +122,14 @@ public abstract partial class CashFlowViewModel : ObservableObject
         RebuildSummaryAndChart();
     }
 
+    public void ClearInMemoryData()
+    {
+        Items.Clear();
+        _hasLoadedOnce = true;
+        StatusMessage = string.Empty;
+        RebuildSummaryAndChart();
+    }
+
     [RelayCommand]
     public async Task EnsureLoadedAsync()
     {

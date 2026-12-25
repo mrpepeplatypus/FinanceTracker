@@ -94,6 +94,66 @@
                         </Grid>
                     </StackPanel>
                 </Border>
+
+                <Border Background="{StaticResource CardBgBrush}"
+                        BorderBrush="{StaticResource DangerBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="18,16"
+                        Margin="0,16,0,0"
+                        MinWidth="520">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Translate Settings_DataSection}"
+                                   FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                   FontSize="12"
+                                   Foreground="{StaticResource DangerTextBrush}"
+                                   Margin="0,0,0,14"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="20"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="{loc:Translate Settings_ClearDataLabel}"
+                                           FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                           FontSize="14"
+                                           Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{loc:Translate Settings_ClearDataDescription}"
+                                           FontSize="11"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,4,0,0"/>
+                            </StackPanel>
+
+                            <Button Grid.Column="2"
+                                    x:Name="ClearAllDataButton"
+                                    Content="{loc:Translate Settings_ClearDataButton}"
+                                    Command="{Binding ClearAllDataCommand}"
+                                    Style="{StaticResource DangerButtonStyle}"
+                                    VerticalAlignment="Center"/>
+                        </Grid>
+
+                        <TextBlock Text="{Binding StatusMessage}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Margin="0,12,0,0"
+                                   Visibility="{Binding HasStatusMessage, Converter={StaticResource BoolToVis}}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="#81C784"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsStatusError}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource DangerTextBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </Grid>
     </ScrollViewer>

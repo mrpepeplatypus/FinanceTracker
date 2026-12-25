@@ -76,6 +76,14 @@ public static class LocalizationCatalog
         [LocalizationKeys.SettingsLanguageDescription] = "Choose the display language for the entire application.",
         [LocalizationKeys.SettingsCurrencyLabel] = "Currency",
         [LocalizationKeys.SettingsCurrencyDescription] = "Choose the display currency for the entire application.",
+        [LocalizationKeys.SettingsDataSection] = "DATA",
+        [LocalizationKeys.SettingsClearDataLabel] = "Clear all data",
+        [LocalizationKeys.SettingsClearDataDescription] = "Permanently delete all incomes, spendings, savings goals, and investment records.",
+        [LocalizationKeys.SettingsClearDataButton] = "Clear All Data",
+        [LocalizationKeys.SettingsClearDataConfirmTitle] = "Clear All Data",
+        [LocalizationKeys.SettingsClearDataConfirmMessage] = "Are you sure you want to permanently clear all data? This will delete all incomes, spendings, savings goals, and investment records. This action cannot be undone.",
+        [LocalizationKeys.SettingsClearDataSuccess] = "All data has been cleared.",
+        [LocalizationKeys.SettingsClearDataError] = "Failed to clear data: {0}",
 
         [LocalizationKeys.CashFlowPreviousMonth] = "Previous month",
         [LocalizationKeys.CashFlowNextMonth] = "Next month",
@@ -342,7 +350,9 @@ public static class LocalizationCatalog
 
         [LocalizationKeys.CommonCancel] = "Cancel",
         [LocalizationKeys.CommonSave] = "Save",
-        [LocalizationKeys.CommonConfirm] = "Confirm"
+        [LocalizationKeys.CommonConfirm] = "Confirm",
+        [LocalizationKeys.CommonYes] = "Yes",
+        [LocalizationKeys.CommonNo] = "No"
     };
 
     public static IReadOnlyDictionary<string, string> Polish { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -419,6 +429,14 @@ public static class LocalizationCatalog
         [LocalizationKeys.SettingsLanguageDescription] = "Wybierz język wyświetlania dla całej aplikacji.",
         [LocalizationKeys.SettingsCurrencyLabel] = "Waluta",
         [LocalizationKeys.SettingsCurrencyDescription] = "Wybierz walutę wyświetlania dla całej aplikacji.",
+        [LocalizationKeys.SettingsDataSection] = "DANE",
+        [LocalizationKeys.SettingsClearDataLabel] = "Wyczyść wszystkie dane",
+        [LocalizationKeys.SettingsClearDataDescription] = "Trwale usuń wszystkie przychody, wydatki, cele oszczędnościowe i zapisy inwestycyjne.",
+        [LocalizationKeys.SettingsClearDataButton] = "Wyczyść wszystkie dane",
+        [LocalizationKeys.SettingsClearDataConfirmTitle] = "Wyczyść wszystkie dane",
+        [LocalizationKeys.SettingsClearDataConfirmMessage] = "Czy na pewno chcesz trwale wyczyścić wszystkie dane? Spowoduje to usunięcie wszystkich przychodów, wydatków, celów oszczędnościowych oraz zapisów inwestycyjnych. Tej operacji nie można cofnąć.",
+        [LocalizationKeys.SettingsClearDataSuccess] = "Wszystkie dane zostały wyczyszczone.",
+        [LocalizationKeys.SettingsClearDataError] = "Nie udało się wyczyścić danych: {0}",
 
         [LocalizationKeys.CashFlowPreviousMonth] = "Poprzedni miesiąc",
         [LocalizationKeys.CashFlowNextMonth] = "Następny miesiąc",
@@ -685,7 +703,9 @@ public static class LocalizationCatalog
 
         [LocalizationKeys.CommonCancel] = "Anuluj",
         [LocalizationKeys.CommonSave] = "Zapisz",
-        [LocalizationKeys.CommonConfirm] = "Potwierdź"
+        [LocalizationKeys.CommonConfirm] = "Potwierdź",
+        [LocalizationKeys.CommonYes] = "Tak",
+        [LocalizationKeys.CommonNo] = "Nie"
     };
 
     public static IReadOnlyDictionary<string, string> GetTable(AppLanguage language) => language switch

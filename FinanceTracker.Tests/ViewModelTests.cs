@@ -42,6 +42,8 @@ public sealed class ViewModelTests
             Task.FromResult<SavingsTransaction?>(null);
 
         public bool Confirm(string title, string message) => NextConfirmResult;
+
+        public bool ConfirmWithDelay(string title, string message, int delaySeconds = 5) => NextConfirmResult;
     }
 
     private sealed class StubMarketDataService : IMarketDataService

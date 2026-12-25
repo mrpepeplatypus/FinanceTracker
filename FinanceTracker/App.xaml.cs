@@ -78,6 +78,9 @@ public partial class App : Application
         services.AddSingleton<IInvestmentRepository, SqliteInvestmentRepository>();
         services.AddSingleton<ICashFlowRepository, SqliteCashFlowRepository>();
         services.AddSingleton<ISavingsRepository, SqliteSavingsRepository>();
+        services.AddSingleton<IAppDataResetService>(sp => new SqliteAppDataResetService(
+            sp.GetRequiredService<Func<InvestmentsDbContext>>(),
+            Path.Combine(dataDir, "data.json")));
         services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(10) });
         services.AddSingleton<IMarketDataService, YahooFinanceMarketDataService>();
         services.AddSingleton<IFxRateService, NbpFxRateService>();

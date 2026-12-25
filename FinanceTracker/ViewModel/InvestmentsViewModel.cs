@@ -227,6 +227,22 @@ public partial class InvestmentsViewModel : ObservableObject
         RefreshFilteredLedger();
     }
 
+    public void ClearInMemoryData()
+    {
+        _allTransactions.Clear();
+        _marketPrices.Clear();
+        _fxRates = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase) { ["PLN"] = 1m };
+        _lastMarketRefreshUtc = null;
+        _hasLoadedOnce = true;
+        _statusFormatter = null;
+        SelectedHolding = null;
+        SelectedTransaction = null;
+        SelectedLedgerFilter = "All";
+        LedgerSearchQuery = string.Empty;
+        StatusMessage = string.Empty;
+        RecalculatePortfolio();
+    }
+
     [RelayCommand]
     public async Task EnsureLoadedAsync()
     {

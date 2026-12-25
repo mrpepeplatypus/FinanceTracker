@@ -123,6 +123,23 @@ public sealed class WpfDialogService : IDialogService
         return dialog.ShowDialog() == true;
     }
 
+    public bool ConfirmWithDelay(string title, string message, int delaySeconds = 5)
+    {
+        var vm = new DelayedConfirmDialogViewModel(
+            title,
+            message,
+            delaySeconds,
+            _localization.GetString(LocalizationKeys.CommonYes),
+            _localization.GetString(LocalizationKeys.CommonNo));
+
+        var dialog = new DelayedConfirmDialogWindow(vm)
+        {
+            Owner = ResolveOwner()
+        };
+
+        return dialog.ShowDialog() == true;
+    }
+
     private static Window? ResolveOwner()
     {
         var main = Application.Current?.MainWindow;

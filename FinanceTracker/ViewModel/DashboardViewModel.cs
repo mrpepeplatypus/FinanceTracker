@@ -374,6 +374,20 @@ public partial class DashboardViewModel : ObservableObject
         RebuildSnapshot();
     }
 
+    public void ClearInMemoryData()
+    {
+        _cachedCashFlow = Array.Empty<CashFlowItem>();
+        _cachedTransactions = Array.Empty<InvestmentTransaction>();
+        _cachedMarketPrices = new Dictionary<string, MarketPriceEntry>(StringComparer.OrdinalIgnoreCase);
+        _cachedFxRates = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        _cachedSavingsGoals = Array.Empty<SavingsGoal>();
+        _cachedSavingsTransactions = Array.Empty<SavingsTransaction>();
+        StatusMessage = string.Empty;
+
+        RebuildAvailablePeriodYears();
+        RebuildSnapshot();
+    }
+
     [RelayCommand]
     public async Task LoadAsync()
     {

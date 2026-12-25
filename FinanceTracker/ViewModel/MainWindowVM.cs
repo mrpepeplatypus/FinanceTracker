@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FinanceTracker.Core.Data;
 
 namespace FinanceTracker.ViewModel;
 
@@ -37,7 +38,8 @@ public partial class MainWindowVM : ObservableObject
         SpendingsListVM spendingsVm,
         SavingsViewModel savingsVm,
         InvestmentsViewModel investmentsVm,
-        SettingsViewModel settingsVm)
+        SettingsViewModel settingsVm,
+        IAppDataResetService? dataResetService = null)
     {
         _dashboardVm = dashboardVm;
         _incomesVm = incomesVm;
@@ -46,6 +48,20 @@ public partial class MainWindowVM : ObservableObject
         _investmentsVm = investmentsVm;
         _settingsVm = settingsVm;
         _currentView = _dashboardVm;
+
+        if (dataResetService is not null)
+        {
+            dataResetService.DataCleared += OnDataCleared;
+        }
+    }
+
+    private void OnDataCleared(object? sender, EventArgs e)
+    {
+        _dashboardVm.ClearInMemoryData();
+        _incomesVm.ClearInMemoryData();
+        _spendingsVm.ClearInMemoryData();
+        _savingsVm.ClearInMemoryData();
+        _investmentsVm.ClearInMemoryData();
     }
 
     [RelayCommand]

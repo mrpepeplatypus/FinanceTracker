@@ -221,6 +221,19 @@ public partial class SavingsViewModel : ObservableObject
         RebuildHistoryCollection();
     }
 
+    public void ClearInMemoryData()
+    {
+        _allGoals.Clear();
+        _allTransactions.Clear();
+        _hasLoadedOnce = true;
+        _statusFormatter = null;
+        GoalFilter = SavingsGoalFilterMode.All;
+        SelectedHistoryFilter = "All";
+        HistorySearchQuery = string.Empty;
+        StatusMessage = string.Empty;
+        Recalculate();
+    }
+
     [RelayCommand]
     public async Task EnsureLoadedAsync()
     {

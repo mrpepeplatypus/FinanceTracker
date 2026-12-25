@@ -74,6 +74,14 @@ public static class LocalizationKeys
     public const string SettingsLanguageDescription = "Settings_LanguageDescription";
     public const string SettingsCurrencyLabel = "Settings_CurrencyLabel";
     public const string SettingsCurrencyDescription = "Settings_CurrencyDescription";
+    public const string SettingsDataSection = "Settings_DataSection";
+    public const string SettingsClearDataLabel = "Settings_ClearDataLabel";
+    public const string SettingsClearDataDescription = "Settings_ClearDataDescription";
+    public const string SettingsClearDataButton = "Settings_ClearDataButton";
+    public const string SettingsClearDataConfirmTitle = "Settings_ClearDataConfirmTitle";
+    public const string SettingsClearDataConfirmMessage = "Settings_ClearDataConfirmMessage";
+    public const string SettingsClearDataSuccess = "Settings_ClearDataSuccess";
+    public const string SettingsClearDataError = "Settings_ClearDataError";
 
     public const string CashFlowPreviousMonth = "CashFlow_PreviousMonth";
     public const string CashFlowNextMonth = "CashFlow_NextMonth";
@@ -341,5 +349,7 @@ public static class LocalizationKeys
     public const string CommonCancel = "Common_Cancel";
     public const string CommonSave = "Common_Save";
     public const string CommonConfirm = "Common_Confirm";
+    public const string CommonYes = "Common_Yes";
+    public const string CommonNo = "Common_No";
 }
 
