@@ -7,6 +7,7 @@
              xmlns:vm="clr-namespace:FinanceTracker.ViewModel"
              xmlns:loc="clr-namespace:FinanceTracker.Localization"
              xmlns:curr="clr-namespace:FinanceTracker.Currency"
+             xmlns:behaviors="clr-namespace:FinanceTracker.View.Behaviors"
              mc:Ignorable="d"
              d:DesignHeight="720" d:DesignWidth="1040"
              FontFamily="{StaticResource JetBrainsMono}"
@@ -18,7 +19,7 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="14,12"/>
-            <Setter Property="Margin" Value="5,0"/>
+            <Setter Property="Margin" Value="5"/>
         </Style>
 
         <Style x:Key="SegmentButtonStyle" TargetType="Button">
@@ -96,7 +97,9 @@
             <Setter Property="EnableRowVirtualization" Value="True"/>
             <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
             <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+            <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
             <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+            <Setter Property="behaviors:SmoothScrollBehavior.IsEnabled" Value="True"/>
         </Style>
 
         <Style x:Key="DarkColumnHeaderStyle" TargetType="DataGridColumnHeader">
@@ -146,13 +149,13 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0" Margin="5,0,5,14">
+            <Grid Grid.Row="0" Margin="5,0,5,10">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock Text="{loc:Translate Savings_Header}"
                                FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                FontSize="20"
@@ -163,26 +166,31 @@
                                Margin="0,2,0,0"/>
                 </StackPanel>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Content="{loc:Translate Savings_RemoveMoney}"
                             Command="{Binding WithdrawMoneyCommand}"
                             IsEnabled="{Binding CanWithdrawFromGoals}"
                             Style="{StaticResource SecondaryButtonStyle}"
-                            Margin="0,0,8,0"/>
+                            Margin="0,2,8,2"/>
                     <Button Content="{loc:Translate Savings_AddMoney}"
                             Command="{Binding DepositMoneyCommand}"
                             IsEnabled="{Binding CanDepositToGoals}"
                             Style="{StaticResource SecondaryButtonStyle}"
                             BorderBrush="{StaticResource AccentBrush}"
                             Foreground="{StaticResource AccentBrightBrush}"
-                            Margin="0,0,8,0"/>
+                            Margin="0,2,8,2"/>
                     <Button Content="{loc:Translate Savings_AddGoal}"
                             Command="{Binding AddGoalCommand}"
-                            Style="{StaticResource PrimaryButtonStyle}"/>
-                </StackPanel>
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Margin="0,2,0,2"/>
+                </WrapPanel>
             </Grid>
 
-            <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,14">
+            <UniformGrid Grid.Row="1"
+                         Columns="4"
+                         behaviors:ResponsiveGridBehavior.MinColumnWidth="210"
+                         behaviors:ResponsiveGridBehavior.MaxColumns="4"
+                         Margin="0,0,0,9">
                 <Border Style="{StaticResource KpiCardStyle}">
                     <StackPanel>
                         <TextBlock Text="{loc:Translate Savings_TotalSaved}"
@@ -293,7 +301,9 @@
                                        Background="Transparent"/>
 
                         <ScrollViewer Grid.Column="1"
+                                      Style="{StaticResource AppScrollViewerStyle}"
                                       VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
                                       VerticalAlignment="Center"
                                       Margin="12,0,0,0">
                             <ItemsControl ItemsSource="{Binding AllocationLegend}">
@@ -586,15 +596,15 @@
                                                                    Visibility="{Binding HasNotes, Converter={StaticResource BoolToVis}}"/>
                                                     </StackPanel>
 
-                                                    <StackPanel Grid.Column="1"
-                                                                Orientation="Horizontal"
-                                                                VerticalAlignment="Center"
-                                                                Margin="12,0,0,0">
+                                                    <WrapPanel Grid.Column="1"
+                                                               HorizontalAlignment="Right"
+                                                               VerticalAlignment="Center"
+                                                               Margin="12,0,0,0">
                                                         <Button Content="{loc:Translate Savings_GoalAddFunds}"
                                                                 Style="{StaticResource RowActionButtonStyle}"
                                                                 Background="{StaticResource AccentDarkBrush}"
                                                                 Foreground="#FFFFFF"
-                                                                Margin="0,0,6,0"
+                                                                Margin="0,2,6,2"
                                                                 Command="{Binding DataContext.DepositToGoalCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                 CommandParameter="{Binding}"/>
                                                         <Button Content="{loc:Translate Savings_GoalRemoveFunds}"
@@ -602,21 +612,22 @@
                                                                 Background="#3A2A2A"
                                                                 Foreground="{StaticResource DangerTextBrush}"
                                                                 IsEnabled="{Binding CanWithdraw}"
-                                                                Margin="0,0,6,0"
+                                                                Margin="0,2,6,2"
                                                                 Command="{Binding DataContext.WithdrawFromGoalCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                 CommandParameter="{Binding}"/>
                                                         <Button Content="{loc:Translate Savings_GoalEdit}"
                                                                 Style="{StaticResource RowActionButtonStyle}"
-                                                                Margin="0,0,6,0"
+                                                                Margin="0,2,6,2"
                                                                 Command="{Binding DataContext.EditGoalCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                 CommandParameter="{Binding}"/>
                                                         <Button Content="{loc:Translate Savings_GoalDelete}"
                                                                 Style="{StaticResource RowActionButtonStyle}"
                                                                 Background="{StaticResource DangerBgBrush}"
                                                                 Foreground="{StaticResource DangerTextBrush}"
+                                                                Margin="0,2,0,2"
                                                                 Command="{Binding DataContext.DeleteGoalCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                 CommandParameter="{Binding}"/>
-                                                    </StackPanel>
+                                                    </WrapPanel>
                                                 </Grid>
                                             </StackPanel>
                                         </Grid>
@@ -719,9 +730,11 @@
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="{loc:Translate Savings_ColGoal}"
                                                     Width="1.4*"
+                                                    MinWidth="120"
                                                     Binding="{Binding GoalName}"/>
                                 <DataGridTextColumn Header="{loc:Translate Savings_ColNotes}"
                                                     Width="1.6*"
+                                                    MinWidth="140"
                                                     Binding="{Binding Notes}"/>
                                 <DataGridTemplateColumn Header="{loc:Translate Savings_ColAmount}"
                                                         Width="130">

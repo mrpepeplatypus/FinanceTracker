@@ -7,6 +7,7 @@
              xmlns:domain="clr-namespace:FinanceTracker.Core.Domain;assembly=FinanceTracker.Core"
              xmlns:loc="clr-namespace:FinanceTracker.Localization"
              xmlns:curr="clr-namespace:FinanceTracker.Currency"
+             xmlns:behaviors="clr-namespace:FinanceTracker.View.Behaviors"
              mc:Ignorable="d"
              d:DesignHeight="860" d:DesignWidth="1040"
              FontFamily="{StaticResource JetBrainsMono}"
@@ -18,7 +19,7 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="14,12"/>
-            <Setter Property="Margin" Value="5,0"/>
+            <Setter Property="Margin" Value="5"/>
         </Style>
 
         <Style x:Key="OverviewSectionCardStyle" TargetType="Border">
@@ -35,7 +36,7 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="8"/>
             <Setter Property="Padding" Value="12,10"/>
-            <Setter Property="Margin" Value="4,0"/>
+            <Setter Property="Margin" Value="4"/>
         </Style>
 
         <Style x:Key="PeriodSegmentButtonStyle" TargetType="Button">
@@ -298,10 +299,10 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0" Margin="5,2,5,18">
+            <Grid Grid.Row="0" Margin="5,2,5,14">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="4,0,16,0">
@@ -309,7 +310,7 @@
                                FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                FontSize="20"
                                Foreground="{StaticResource AccentBrightBrush}"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                    <WrapPanel Margin="0,3,0,0">
                         <TextBlock Text="{Binding PeriodRangeDisplay}"
                                    FontSize="11"
                                    Foreground="{StaticResource TextMutedBrush}"/>
@@ -318,7 +319,7 @@
                                    Foreground="{StaticResource DangerTextBrush}"
                                    Margin="12,0,0,0"
                                    Visibility="{Binding HasStatusMessage, Converter={StaticResource BoolToVis}}"/>
-                    </StackPanel>
+                    </WrapPanel>
                 </StackPanel>
 
                 <WrapPanel Grid.Column="1"
@@ -330,7 +331,7 @@
                             BorderThickness="1"
                             CornerRadius="6"
                             Padding="2,1"
-                            Margin="0,0,12,0"
+                            Margin="0,2,12,2"
                             VerticalAlignment="Center"
                             Visibility="{Binding IsMonthPeriodSelected, Converter={StaticResource BoolToVis}}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -386,7 +387,7 @@
                     <Button Content="{loc:Translate Overview_PeriodMonth}"
                             Command="{Binding SelectPeriodCommand}"
                             CommandParameter="{x:Static domain:OverviewPeriod.Month}"
-                            Margin="0,0,6,0">
+                            Margin="0,2,6,2">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource PeriodSegmentButtonStyle}">
                                 <Style.Triggers>
@@ -403,7 +404,7 @@
                     <Button Content="{loc:Translate Overview_PeriodSixMonths}"
                             Command="{Binding SelectPeriodCommand}"
                             CommandParameter="{x:Static domain:OverviewPeriod.SixMonths}"
-                            Margin="0,0,6,0">
+                            Margin="0,2,6,2">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource PeriodSegmentButtonStyle}">
                                 <Style.Triggers>
@@ -420,7 +421,7 @@
                     <Button Content="{loc:Translate Overview_PeriodYtd}"
                             Command="{Binding SelectPeriodCommand}"
                             CommandParameter="{x:Static domain:OverviewPeriod.YearToDate}"
-                            Margin="0,0,6,0">
+                            Margin="0,2,6,2">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource PeriodSegmentButtonStyle}">
                                 <Style.Triggers>
@@ -437,7 +438,7 @@
                     <Button Content="{loc:Translate Overview_PeriodOneYear}"
                             Command="{Binding SelectPeriodCommand}"
                             CommandParameter="{x:Static domain:OverviewPeriod.OneYear}"
-                            Margin="0,0,6,0">
+                            Margin="0,2,6,2">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource PeriodSegmentButtonStyle}">
                                 <Style.Triggers>
@@ -453,7 +454,8 @@
 
                     <Button Content="{loc:Translate Overview_PeriodAllTime}"
                             Command="{Binding SelectPeriodCommand}"
-                            CommandParameter="{x:Static domain:OverviewPeriod.AllTime}">
+                            CommandParameter="{x:Static domain:OverviewPeriod.AllTime}"
+                            Margin="0,2,0,2">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource PeriodSegmentButtonStyle}">
                                 <Style.Triggers>
@@ -469,7 +471,11 @@
                 </WrapPanel>
             </Grid>
 
-            <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,14">
+            <UniformGrid Grid.Row="1"
+                         Columns="4"
+                         behaviors:ResponsiveGridBehavior.MinColumnWidth="210"
+                         behaviors:ResponsiveGridBehavior.MaxColumns="4"
+                         Margin="0,0,0,9">
                 <Border Style="{StaticResource OverviewKpiCardStyle}">
                     <StackPanel>
                         <TextBlock Text="{loc:Translate Overview_NetBalance}"
@@ -578,14 +584,15 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <WrapPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
                             <TextBlock Text="{loc:Translate Overview_MonthlyChartTitle}"
                                        FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                        FontSize="13"
                                        Foreground="{StaticResource TextPrimaryBrush}"
-                                       VerticalAlignment="Center"/>
+                                       VerticalAlignment="Center"
+                                       Margin="0,2,18,2"/>
 
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2">
                                 <Border Width="10" Height="10" CornerRadius="3"
                                         Background="#52C767"
                                         VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -602,7 +609,7 @@
                                            Foreground="{StaticResource TextSecondaryBrush}"
                                            VerticalAlignment="Center"/>
                             </StackPanel>
-                        </StackPanel>
+                        </WrapPanel>
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Border Background="#1E1E1E"
@@ -667,14 +674,12 @@
                 </Grid>
             </Border>
 
-            <Grid Grid.Row="3" Margin="5,0,5,14">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="10"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-
-                <Border Grid.Column="0" Style="{StaticResource OverviewSectionCardStyle}">
+            <UniformGrid Grid.Row="3"
+                         Columns="2"
+                         behaviors:ResponsiveGridBehavior.MinColumnWidth="360"
+                         behaviors:ResponsiveGridBehavior.MaxColumns="2"
+                         Margin="0,0,0,9">
+                <Border Style="{StaticResource OverviewSectionCardStyle}" Margin="5">
                     <StackPanel>
                         <Grid Margin="0,0,0,12">
                             <Grid.ColumnDefinitions>
@@ -764,7 +769,7 @@
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Column="2" Style="{StaticResource OverviewSectionCardStyle}">
+                <Border Style="{StaticResource OverviewSectionCardStyle}" Margin="5">
                     <StackPanel>
                         <Grid Margin="0,0,0,12">
                             <Grid.ColumnDefinitions>
@@ -853,7 +858,7 @@
                                    Visibility="{Binding HasTopIncomes, Converter={StaticResource InverseBoolToVis}}"/>
                     </StackPanel>
                 </Border>
-            </Grid>
+            </UniformGrid>
 
             <Border Grid.Row="4"
                     Style="{StaticResource OverviewSectionCardStyle}"
@@ -891,7 +896,10 @@
                     </Grid>
 
                     <StackPanel Visibility="{Binding HasSavingsGoals, Converter={StaticResource BoolToVis}}">
-                        <UniformGrid Columns="4" Margin="-4,0,-4,14">
+                        <UniformGrid Columns="4"
+                                     behaviors:ResponsiveGridBehavior.MinColumnWidth="190"
+                                     behaviors:ResponsiveGridBehavior.MaxColumns="4"
+                                     Margin="-4,0,-4,10">
                             <Border Style="{StaticResource InnerMetricTileStyle}">
                                 <StackPanel>
                                     <TextBlock Text="{loc:Translate Overview_SavingsTotalSavedLabel}"
@@ -1117,7 +1125,10 @@
                     </Grid>
 
                     <StackPanel Visibility="{Binding HasInvestments, Converter={StaticResource BoolToVis}}">
-                        <UniformGrid Columns="4" Margin="-4,0,-4,14">
+                        <UniformGrid Columns="4"
+                                     behaviors:ResponsiveGridBehavior.MinColumnWidth="190"
+                                     behaviors:ResponsiveGridBehavior.MaxColumns="4"
+                                     Margin="-4,0,-4,10">
                             <Border Style="{StaticResource InnerMetricTileStyle}">
                                 <StackPanel>
                                     <TextBlock Text="{loc:Translate Overview_WalletValueLabel}"

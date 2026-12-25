@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
@@ -8,9 +9,10 @@ namespace FinanceTracker.View.Behaviors;
 
 public static class SmoothScrollBehavior
 {
-    private const double ScrollFactor = 0.6;
-    private const double SmoothingSpeed = 14.0;
-    private const double StopThreshold = 0.5;
+    private const double ScrollFactor = 0.75;
+    private const double SmoothingSpeed = 11.0;
+    private const double StopThreshold = 0.25;
+    private const double OffsetMatchTolerance = 1.0;
 
     public static readonly DependencyProperty IsEnabledProperty =
         DependencyProperty.RegisterAttached(
@@ -32,30 +34,72 @@ public static class SmoothScrollBehavior
 
     private static void OnIsEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not ScrollViewer scrollViewer)
+        bool enable = (bool)e.NewValue;
+
+        if (d is ScrollViewer scrollViewer)
         {
+            ConfigureScrollViewer(scrollViewer, enable);
             return;
         }
 
-        if ((bool)e.NewValue)
+        if (d is FrameworkElement element)
+        {
+            element.Loaded -= OnHostLoaded;
+            if (enable)
+            {
+                if (element.IsLoaded)
+                {
+                    AttachToDescendantScrollViewer(element, true);
+                }
+                else
+                {
+                    element.Loaded += OnHostLoaded;
+                }
+            }
+            else
+            {
+                AttachToDescendantScrollViewer(element, false);
+            }
+        }
+    }
+
+    private static void OnHostLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element)
+        {
+            element.Loaded -= OnHostLoaded;
+            AttachToDescendantScrollViewer(element, GetIsEnabled(element));
+        }
+    }
+
+    private static void AttachToDescendantScrollViewer(DependencyObject root, bool enable)
+    {
+        var scrollViewer = FindVisualChild<ScrollViewer>(root);
+        if (scrollViewer is not null)
+        {
+            SetIsEnabled(scrollViewer, enable);
+        }
+    }
+
+    private static void ConfigureScrollViewer(ScrollViewer scrollViewer, bool enable)
+    {
+        scrollViewer.PreviewMouseWheel -= OnPreviewMouseWheel;
+        scrollViewer.ScrollChanged -= OnScrollChanged;
+        scrollViewer.Unloaded -= OnUnloaded;
+
+        if (scrollViewer.GetValue(StateProperty) is SmoothScrollState existingState)
+        {
+            existingState.Stop();
+            scrollViewer.ClearValue(StateProperty);
+        }
+
+        if (enable)
         {
             var state = new SmoothScrollState(scrollViewer);
             scrollViewer.SetValue(StateProperty, state);
             scrollViewer.PreviewMouseWheel += OnPreviewMouseWheel;
             scrollViewer.ScrollChanged += OnScrollChanged;
             scrollViewer.Unloaded += OnUnloaded;
-        }
-        else
-        {
-            scrollViewer.PreviewMouseWheel -= OnPreviewMouseWheel;
-            scrollViewer.ScrollChanged -= OnScrollChanged;
-            scrollViewer.Unloaded -= OnUnloaded;
-
-            if (scrollViewer.GetValue(StateProperty) is SmoothScrollState state)
-            {
-                state.Stop();
-                scrollViewer.ClearValue(StateProperty);
-            }
         }
     }
 
@@ -129,18 +173,78 @@ public static class SmoothScrollBehavior
         return LogicalTreeHelper.GetParent(element);
     }
 
+    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T typedChild)
+            {
+                return typedChild;
+            }
+
+            var match = FindVisualChild<T>(child);
+            if (match is not null)
+            {
+                return match;
+            }
+        }
+
+        return null;
+    }
+
     private static void OnScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         if (sender is not ScrollViewer scrollViewer ||
-            scrollViewer.GetValue(StateProperty) is not SmoothScrollState state ||
-            state.IsInternalScroll)
+            scrollViewer.GetValue(StateProperty) is not SmoothScrollState state)
         {
+            return;
+        }
+
+        // ScrollToVerticalOffset raises ScrollChanged asynchronously during layout,
+        // so match against the last applied offset instead of a synchronous flag.
+        if (state.IsAnimating)
+        {
+            if (Mouse.Captured is Thumb)
+            {
+                state.Stop();
+                state.CurrentOffset = scrollViewer.VerticalOffset;
+                state.TargetOffset = scrollViewer.VerticalOffset;
+                return;
+            }
+
+            if (e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0)
+            {
+                state.TargetOffset = Math.Clamp(state.TargetOffset, 0, scrollViewer.ScrollableHeight);
+                state.CurrentOffset = Math.Clamp(state.CurrentOffset, 0, scrollViewer.ScrollableHeight);
+                if (scrollViewer.ScrollableHeight <= 0)
+                {
+                    state.Stop();
+                }
+
+                return;
+            }
+
+            if (e.VerticalChange != 0 &&
+                state.LastAppliedOffset.HasValue &&
+                Math.Abs(scrollViewer.VerticalOffset - state.LastAppliedOffset.Value) <= OffsetMatchTolerance)
+            {
+                return;
+            }
+
+            if (e.VerticalChange != 0)
+            {
+                state.Stop();
+                state.CurrentOffset = scrollViewer.VerticalOffset;
+                state.TargetOffset = scrollViewer.VerticalOffset;
+            }
+
             return;
         }
 
         if (e.VerticalChange != 0 || e.ExtentHeightChange != 0)
         {
-            state.Stop();
             state.CurrentOffset = scrollViewer.VerticalOffset;
             state.TargetOffset = scrollViewer.VerticalOffset;
         }
@@ -167,8 +271,8 @@ public static class SmoothScrollBehavior
 
         public double TargetOffset { get; set; }
         public double CurrentOffset { get; set; }
+        public double? LastAppliedOffset { get; private set; }
         public bool IsAnimating { get; private set; }
-        public bool IsInternalScroll { get; private set; }
 
         public void Start()
         {
@@ -190,6 +294,7 @@ public static class SmoothScrollBehavior
             }
 
             IsAnimating = false;
+            LastAppliedOffset = null;
             CompositionTarget.Rendering -= OnRendering;
         }
 
@@ -235,15 +340,8 @@ public static class SmoothScrollBehavior
         private void ApplyOffset(double offset)
         {
             CurrentOffset = offset;
-            IsInternalScroll = true;
-            try
-            {
-                _scrollViewer.ScrollToVerticalOffset(offset);
-            }
-            finally
-            {
-                IsInternalScroll = false;
-            }
+            LastAppliedOffset = offset;
+            _scrollViewer.ScrollToVerticalOffset(offset);
         }
     }
 }

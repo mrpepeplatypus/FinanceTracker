@@ -79,6 +79,7 @@
                                    FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                    FontSize="19"
                                    Foreground="{Binding ValueColorHex}"
+                                   TextTrimming="CharacterEllipsis"
                                    Margin="0,4,0,0"/>
                     </StackPanel>
                 </Border>
@@ -164,7 +165,9 @@
                                        Background="Transparent"/>
 
                         <ScrollViewer Grid.Column="1"
+                                      Style="{StaticResource AppScrollViewerStyle}"
                                       VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
                                       VerticalAlignment="Center"
                                       Margin="12,0,0,0">
                             <ItemsControl ItemsSource="{Binding Items}">
@@ -263,12 +266,12 @@
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="2*"/>
-                                        <ColumnDefinition Width="1.2*"/>
-                                        <ColumnDefinition Width="1.1*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="1.8*"/>
                                         <ColumnDefinition Width="1.3*"/>
+                                        <ColumnDefinition Width="1.0*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="0.9*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
 
@@ -302,6 +305,7 @@
                                                    VerticalAlignment="Center"
                                                    FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                                                    FontSize="14"
+                                                   TextTrimming="CharacterEllipsis"
                                                    Foreground="{Binding DataContext.ValueColorHex, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
                                     </Border>
 
@@ -339,7 +343,14 @@
                                                VerticalAlignment="Center"
                                                FontSize="11"
                                                Foreground="{StaticResource TextMutedBrush}"
+                                               TextTrimming="CharacterEllipsis"
                                                Margin="0,0,8,0">
+                                        <TextBlock.ToolTip>
+                                            <MultiBinding Converter="{StaticResource LocalizedLastEdited}">
+                                                <Binding Path="LastEdited"/>
+                                                <Binding Path="CurrentLanguage" Source="{x:Static loc:LocalizationService.Current}"/>
+                                            </MultiBinding>
+                                        </TextBlock.ToolTip>
                                         <TextBlock.Text>
                                             <MultiBinding Converter="{StaticResource LocalizedLastEdited}">
                                                 <Binding Path="LastEdited"/>

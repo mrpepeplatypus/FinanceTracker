@@ -11,7 +11,11 @@
                   VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled">
         <Grid Background="{StaticResource AppBgBrush}" Margin="20,16,20,24">
-            <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="760"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
                 <TextBlock Text="{loc:Translate Settings_Header}"
                            FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                            FontSize="20"
@@ -25,8 +29,7 @@
                         BorderBrush="{StaticResource CardBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="10"
-                        Padding="18,16"
-                        MinWidth="520">
+                        Padding="18,16">
                     <StackPanel>
                         <TextBlock Text="{loc:Translate Settings_GeneralSection}"
                                    FontFamily="{StaticResource JetBrainsMonoSemiBold}"
@@ -100,8 +103,7 @@
                         BorderThickness="1"
                         CornerRadius="10"
                         Padding="18,16"
-                        Margin="0,16,0,0"
-                        MinWidth="520">
+                        Margin="0,16,0,0">
                     <StackPanel>
                         <TextBlock Text="{loc:Translate Settings_DataSection}"
                                    FontFamily="{StaticResource JetBrainsMonoSemiBold}"
