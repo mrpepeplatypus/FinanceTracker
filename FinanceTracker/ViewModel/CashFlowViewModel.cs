@@ -44,6 +44,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
 
     private DateTime _selectedMonth;
     private bool _hasLoadedOnce;
+    private bool _hasPreviousMonthItems;
 
     public ObservableCollection<CashFlowEntryModel> Items { get; } = new();
 
@@ -63,7 +64,12 @@ public abstract partial class CashFlowViewModel : ObservableObject
     private bool _hasChartData;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ImportPreviousMonthCommand))]
     private bool _isBusy;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ImportPreviousMonthCommand))]
+    private bool _canImportPreviousMonth;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
@@ -126,8 +132,10 @@ public abstract partial class CashFlowViewModel : ObservableObject
     {
         Items.Clear();
         _hasLoadedOnce = true;
+        _hasPreviousMonthItems = false;
         StatusMessage = string.Empty;
         RebuildSummaryAndChart();
+        UpdateCanImportPreviousMonth();
     }
 
     [RelayCommand]
@@ -204,12 +212,16 @@ public abstract partial class CashFlowViewModel : ObservableObject
                 await PersistCurrentMonthAsync();
             }
 
+            _hasPreviousMonthItems = await HasPreviousMonthItemsAsync();
             _hasLoadedOnce = true;
             RebuildSummaryAndChart();
+            UpdateCanImportPreviousMonth();
             StatusMessage = string.Empty;
         }
         catch (Exception ex)
         {
+            _hasPreviousMonthItems = false;
+            UpdateCanImportPreviousMonth();
             StatusMessage = _localization.Format(LocalizationKeys.CashFlowLoadError, ex.Message);
         }
         finally
@@ -242,7 +254,66 @@ public abstract partial class CashFlowViewModel : ObservableObject
 
         Items.Add(entry);
         RebuildSummaryAndChart();
+        UpdateCanImportPreviousMonth();
         await SafePersistAsync();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanExecuteImportPreviousMonth))]
+    private async Task ImportPreviousMonthAsync()
+    {
+        if (IsBusy || Items.Count > 0 || !TryGetPreviousMonth(_selectedMonth, out var previousMonth))
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            await _repository.InitializeAsync();
+            var previousItems = await _repository.GetByMonthAsync(_kind, previousMonth.Year, previousMonth.Month);
+            if (previousItems.Count == 0)
+            {
+                _hasPreviousMonthItems = false;
+                UpdateCanImportPreviousMonth();
+                return;
+            }
+
+            var usedColors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var importedItems = new List<CashFlowEntryModel>(previousItems.Count);
+            foreach (var entity in previousItems)
+            {
+                string colorHex = !string.IsNullOrWhiteSpace(entity.ColorHex)
+                    ? entity.ColorHex
+                    : PickNextColor(usedColors, importedItems.Count);
+                usedColors.Add(colorHex);
+
+                importedItems.Add(new CashFlowEntryModel(
+                    entity.Name,
+                    0m,
+                    null,
+                    colorHex));
+            }
+
+            await _repository.SaveMonthAsync(_kind, _selectedMonth.Year, _selectedMonth.Month, CreateMonthEntities(importedItems));
+
+            Items.Clear();
+            foreach (var item in importedItems)
+            {
+                Items.Add(item);
+            }
+
+            RebuildSummaryAndChart();
+            UpdateCanImportPreviousMonth();
+            StatusMessage = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = _localization.Format(LocalizationKeys.CashFlowImportError, ex.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     [RelayCommand]
@@ -295,6 +366,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
 
         Items.Remove(item);
         RebuildSummaryAndChart();
+        UpdateCanImportPreviousMonth();
         await SafePersistAsync();
     }
 
@@ -339,9 +411,11 @@ public abstract partial class CashFlowViewModel : ObservableObject
         }
     }
 
-    private Task PersistCurrentMonthAsync()
-    {
-        var entities = Items.Select((item, idx) => new CashFlowItem
+    private Task PersistCurrentMonthAsync() =>
+        _repository.SaveMonthAsync(_kind, _selectedMonth.Year, _selectedMonth.Month, CreateMonthEntities(Items));
+
+    private List<CashFlowItem> CreateMonthEntities(IEnumerable<CashFlowEntryModel> source) =>
+        source.Select((item, idx) => new CashFlowItem
         {
             Year = _selectedMonth.Year,
             Month = _selectedMonth.Month,
@@ -353,7 +427,34 @@ public abstract partial class CashFlowViewModel : ObservableObject
             SortOrder = idx
         }).ToList();
 
-        return _repository.SaveMonthAsync(_kind, _selectedMonth.Year, _selectedMonth.Month, entities);
+    private bool CanExecuteImportPreviousMonth() => CanImportPreviousMonth && !IsBusy;
+
+    private void UpdateCanImportPreviousMonth()
+    {
+        CanImportPreviousMonth = _hasPreviousMonthItems && Items.Count == 0;
+    }
+
+    private async Task<bool> HasPreviousMonthItemsAsync()
+    {
+        if (!TryGetPreviousMonth(_selectedMonth, out var previousMonth))
+        {
+            return false;
+        }
+
+        var previousItems = await _repository.GetByMonthAsync(_kind, previousMonth.Year, previousMonth.Month);
+        return previousItems.Count > 0;
+    }
+
+    private static bool TryGetPreviousMonth(DateTime month, out DateTime previousMonth)
+    {
+        if (month.Year == 1 && month.Month == 1)
+        {
+            previousMonth = default;
+            return false;
+        }
+
+        previousMonth = month.AddMonths(-1);
+        return true;
     }
 
     private void RebuildSummaryAndChart()

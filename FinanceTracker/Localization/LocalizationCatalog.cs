@@ -101,6 +101,9 @@ public static class LocalizationCatalog
         [LocalizationKeys.CashFlowRemoveConfirmMessage] = "Remove \"{0}\" ({1}) from {2} {3}?",
         [LocalizationKeys.CashFlowLoadError] = "Failed to load data: {0}",
         [LocalizationKeys.CashFlowSaveError] = "Failed to save changes: {0}",
+        [LocalizationKeys.CashFlowImportPreviousMonth] = "Import previous month",
+        [LocalizationKeys.CashFlowImportPreviousMonthToolTip] = "Import category list from the previous month without values",
+        [LocalizationKeys.CashFlowImportError] = "Failed to import previous month: {0}",
 
         [LocalizationKeys.IncomesHeader] = "YOUR INCOMES THIS MONTH",
         [LocalizationKeys.IncomesTotalLabel] = "TOTAL MONTHLY INCOME",
@@ -454,6 +457,9 @@ public static class LocalizationCatalog
         [LocalizationKeys.CashFlowRemoveConfirmMessage] = "Usunąć „{0}” ({1}) z {2} {3}?",
         [LocalizationKeys.CashFlowLoadError] = "Nie udało się wczytać danych: {0}",
         [LocalizationKeys.CashFlowSaveError] = "Nie udało się zapisać zmian: {0}",
+        [LocalizationKeys.CashFlowImportPreviousMonth] = "Importuj poprzedni miesiąc",
+        [LocalizationKeys.CashFlowImportPreviousMonthToolTip] = "Importuj listę kategorii z poprzedniego miesiąca bez wartości",
+        [LocalizationKeys.CashFlowImportError] = "Nie udało się zaimportować poprzedniego miesiąca: {0}",
 
         [LocalizationKeys.IncomesHeader] = "TWOJE PRZYCHODY W TYM MIESIĄCU",
         [LocalizationKeys.IncomesTotalLabel] = "ŁĄCZNE MIESIĘCZNE PRZYCHODY",

@@ -135,13 +135,36 @@
                     </StackPanel>
                 </StackPanel>
 
-                <TextBlock Grid.Column="2"
-                           Text="{Binding StatusMessage}"
-                           Foreground="{StaticResource DangerTextBrush}"
-                           FontSize="11"
-                           VerticalAlignment="Center"
-                           HorizontalAlignment="Right"
-                           TextWrapping="Wrap"/>
+                <StackPanel Grid.Column="2"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center">
+                    <Button x:Name="ImportPreviousMonthButton"
+                            Content="{loc:Translate CashFlow_ImportPreviousMonth}"
+                            Command="{Binding ImportPreviousMonthCommand}"
+                            Visibility="{Binding CanImportPreviousMonth, Converter={StaticResource BoolToVis}}"
+                            Style="{StaticResource WarningMessageButtonStyle}"
+                            ToolTip="{loc:Translate CashFlow_ImportPreviousMonthToolTip}"
+                            HorizontalAlignment="Right"/>
+
+                    <TextBlock Text="{Binding StatusMessage}"
+                               Foreground="{StaticResource DangerTextBrush}"
+                               FontSize="11"
+                               VerticalAlignment="Center"
+                               HorizontalAlignment="Right"
+                               TextWrapping="Wrap"
+                               Margin="0,4,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Visible"/>
+                                <Style.Triggers>
+                                    <Trigger Property="Text" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
             </Grid>
 
             <Border Grid.Row="1"

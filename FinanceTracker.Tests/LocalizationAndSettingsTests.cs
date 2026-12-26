@@ -703,6 +703,84 @@ public sealed class LocalizationAndSettingsTests
         Assert.Null(threadException);
     }
 
+    [Fact]
+    public void CashFlowView_ImportPreviousMonthButton_BindsVisibilityLocalizationAndCommand()
+    {
+        Exception? threadException = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var originalLoc = LocalizationService.Current;
+                var localization = new LocalizationService();
+                LocalizationService.SetCurrent(localization);
+
+                try
+                {
+                    if (Application.Current is null)
+                    {
+                        var app = new App();
+                        app.InitializeComponent();
+                    }
+
+                    using var conn = new SqliteConnection("Data Source=:memory:");
+                    conn.Open();
+                    var dbOptions = new DbContextOptionsBuilder<InvestmentsDbContext>()
+                        .UseSqlite(conn)
+                        .Options;
+
+                    var repo = new SqliteCashFlowRepository(() => new InvestmentsDbContext(dbOptions));
+                    var dialog = new CapturingDialogService();
+                    var vm = new SpendingsListVM(repo, dialog, localization);
+                    vm.EnsureLoadedAsync().GetAwaiter().GetResult();
+
+                    vm.Items[0].AmountToAdd = "750";
+                    vm.AddValueCommand.ExecuteAsync(vm.Items[0]).GetAwaiter().GetResult();
+
+                    var view = new CashFlowViewUC { DataContext = vm };
+                    view.Measure(new Size(900, 600));
+                    view.Arrange(new Rect(0, 0, 900, 600));
+                    view.UpdateLayout();
+
+                    var importButton = Assert.IsType<Button>(view.FindName("ImportPreviousMonthButton"));
+                    Assert.Equal(Visibility.Collapsed, importButton.Visibility);
+                    Assert.Equal("Import previous month", importButton.Content);
+
+                    vm.NextMonthCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+                    view.UpdateLayout();
+
+                    Assert.Equal(Visibility.Visible, importButton.Visibility);
+
+                    localization.SetLanguage(AppLanguage.Polish);
+                    view.UpdateLayout();
+                    Assert.Equal("Importuj poprzedni miesiąc", importButton.Content);
+
+                    Assert.Same(vm.ImportPreviousMonthCommand, importButton.Command);
+                    vm.ImportPreviousMonthCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+                    view.UpdateLayout();
+
+                    Assert.Equal(Visibility.Collapsed, importButton.Visibility);
+                    Assert.Equal(2, vm.Items.Count);
+                    Assert.All(vm.Items, item => Assert.Equal(0m, item.Value));
+                }
+                finally
+                {
+                    LocalizationService.SetCurrent(originalLoc);
+                }
+            }
+            catch (Exception ex)
+            {
+                threadException = ex;
+            }
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(threadException);
+    }
+
     private static IEnumerable<T> FindVisualChildren<T>(DependencyObject parent) where T : DependencyObject
     {
         int count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent);

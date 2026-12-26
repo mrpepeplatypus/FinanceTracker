@@ -273,6 +273,124 @@ public sealed class ViewModelTests
     }
 
     [Fact]
+    public async Task CashFlowViewModel_ImportPreviousMonth_ImportsListWithoutValuesForIncomesAndSpendings()
+    {
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync();
+        var options = new DbContextOptionsBuilder<InvestmentsDbContext>()
+            .UseSqlite(conn)
+            .Options;
+
+        var repo = new SqliteCashFlowRepository(() => new InvestmentsDbContext(options));
+        var dialog = new StubDialogService { NextConfirmResult = true };
+
+        var incomesVm = new IncomeListVM(repo, dialog);
+        await incomesVm.EnsureLoadedAsync();
+        Assert.False(incomesVm.CanImportPreviousMonth);
+
+        incomesVm.Items[0].Name = "Salary";
+        incomesVm.Items[0].AmountToAdd = "8500";
+        await incomesVm.AddValueCommand.ExecuteAsync(incomesVm.Items[0]);
+        incomesVm.Items[1].Name = "Dividends";
+        incomesVm.Items[1].AmountToAdd = "450.25";
+        await incomesVm.AddValueCommand.ExecuteAsync(incomesVm.Items[1]);
+        await incomesVm.CommitChangesCommand.ExecuteAsync(null);
+
+        string firstColor = incomesVm.Items[0].ColorHex;
+        string secondColor = incomesVm.Items[1].ColorHex;
+
+        await incomesVm.NextMonthCommand.ExecuteAsync(null);
+
+        Assert.Empty(incomesVm.Items);
+        Assert.True(incomesVm.CanImportPreviousMonth);
+        Assert.True(incomesVm.ImportPreviousMonthCommand.CanExecute(null));
+
+        await incomesVm.ImportPreviousMonthCommand.ExecuteAsync(null);
+
+        Assert.False(incomesVm.CanImportPreviousMonth);
+        Assert.False(incomesVm.ImportPreviousMonthCommand.CanExecute(null));
+        Assert.Equal(2, incomesVm.Items.Count);
+        Assert.Equal("Salary", incomesVm.Items[0].Name);
+        Assert.Equal("Dividends", incomesVm.Items[1].Name);
+        Assert.Equal(firstColor, incomesVm.Items[0].ColorHex);
+        Assert.Equal(secondColor, incomesVm.Items[1].ColorHex);
+        Assert.All(incomesVm.Items, item =>
+        {
+            Assert.Equal(0m, item.Value);
+            Assert.Null(item.LastEdited);
+        });
+        Assert.Equal(0m, incomesVm.TotalAmount);
+        Assert.False(incomesVm.HasChartData);
+
+        await incomesVm.PreviousMonthCommand.ExecuteAsync(null);
+        Assert.Equal(8500m, incomesVm.Items[0].Value);
+        Assert.Equal(450.25m, incomesVm.Items[1].Value);
+
+        await incomesVm.NextMonthCommand.ExecuteAsync(null);
+        Assert.Equal(2, incomesVm.Items.Count);
+        Assert.Equal(0m, incomesVm.Items[0].Value);
+        Assert.False(incomesVm.CanImportPreviousMonth);
+
+        var spendingsVm = new SpendingsListVM(repo, dialog);
+        await spendingsVm.EnsureLoadedAsync();
+        await spendingsVm.AddCategoryCommand.ExecuteAsync(null);
+        spendingsVm.Items[0].Name = "Rent";
+        spendingsVm.Items[0].AmountToAdd = "3200";
+        await spendingsVm.AddValueCommand.ExecuteAsync(spendingsVm.Items[0]);
+
+        await spendingsVm.NextMonthCommand.ExecuteAsync(null);
+        Assert.True(spendingsVm.CanImportPreviousMonth);
+
+        await spendingsVm.ImportPreviousMonthCommand.ExecuteAsync(null);
+        var importedSpending = Assert.Single(spendingsVm.Items);
+        Assert.Equal("Rent", importedSpending.Name);
+        Assert.Equal(0m, importedSpending.Value);
+        Assert.Null(importedSpending.LastEdited);
+        Assert.False(spendingsVm.CanImportPreviousMonth);
+    }
+
+    [Fact]
+    public async Task CashFlowViewModel_ImportPreviousMonth_IsolatesKindsAndUpdatesOnListChanges()
+    {
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync();
+        var options = new DbContextOptionsBuilder<InvestmentsDbContext>()
+            .UseSqlite(conn)
+            .Options;
+
+        var repo = new SqliteCashFlowRepository(() => new InvestmentsDbContext(options));
+        var dialog = new StubDialogService { NextConfirmResult = true };
+
+        var incomesVm = new IncomeListVM(repo, dialog);
+        await incomesVm.EnsureLoadedAsync();
+
+        var spendingsVm = new SpendingsListVM(repo, dialog);
+        await spendingsVm.EnsureLoadedAsync();
+        Assert.Empty(spendingsVm.Items);
+
+        await incomesVm.NextMonthCommand.ExecuteAsync(null);
+        await spendingsVm.NextMonthCommand.ExecuteAsync(null);
+
+        Assert.True(incomesVm.CanImportPreviousMonth);
+        Assert.False(spendingsVm.CanImportPreviousMonth);
+
+        await incomesVm.NextMonthCommand.ExecuteAsync(null);
+        Assert.False(incomesVm.CanImportPreviousMonth);
+
+        await incomesVm.PreviousMonthCommand.ExecuteAsync(null);
+        Assert.True(incomesVm.CanImportPreviousMonth);
+
+        await incomesVm.AddCategoryCommand.ExecuteAsync(null);
+        Assert.False(incomesVm.CanImportPreviousMonth);
+
+        await incomesVm.RemoveCommand.ExecuteAsync(incomesVm.Items[0]);
+        Assert.True(incomesVm.CanImportPreviousMonth);
+
+        incomesVm.ClearInMemoryData();
+        Assert.False(incomesVm.CanImportPreviousMonth);
+    }
+
+    [Fact]
     public async Task InvestmentsViewModel_EnsureLoaded_AutoRefreshesLivePricesAndRespectsManualOverride()
     {
         await using var conn = new SqliteConnection("Data Source=:memory:");

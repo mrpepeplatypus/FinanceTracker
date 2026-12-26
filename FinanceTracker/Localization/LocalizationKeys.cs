@@ -99,6 +99,9 @@ public static class LocalizationKeys
     public const string CashFlowRemoveConfirmMessage = "CashFlow_RemoveConfirmMessage";
     public const string CashFlowLoadError = "CashFlow_LoadError";
     public const string CashFlowSaveError = "CashFlow_SaveError";
+    public const string CashFlowImportPreviousMonth = "CashFlow_ImportPreviousMonth";
+    public const string CashFlowImportPreviousMonthToolTip = "CashFlow_ImportPreviousMonthToolTip";
+    public const string CashFlowImportError = "CashFlow_ImportError";
 
     public const string IncomesHeader = "Incomes_Header";
     public const string IncomesTotalLabel = "Incomes_TotalLabel";
