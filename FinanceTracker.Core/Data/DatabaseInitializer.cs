@@ -1,5 +1,7 @@
 using System.Data;
+using System.Runtime.CompilerServices;
 using FinanceTracker.Core.Domain;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace FinanceTracker.Core.Data;
@@ -9,9 +11,74 @@ public static class DatabaseInitializer
     private const string InitialMigrationId = "20260101000000_InitialCreate";
     private const string ProductVersion = "8.0.11";
 
+    private sealed class InitializationGate
+    {
+        public SemaphoreSlim Lock { get; } = new(1, 1);
+        public bool IsInitialized { get; set; }
+        public string? DatabaseFilePath { get; set; }
+    }
+
+    private static readonly ConditionalWeakTable<DbContextOptions, InitializationGate> Gates = new();
+
     public static async Task InitializeAsync(
         InvestmentsDbContext db,
         CancellationToken cancellationToken = default)
+    {
+        var gate = Gates.GetOrCreateValue(db.Options);
+        if (IsStillInitialized(gate))
+        {
+            return;
+        }
+
+        await gate.Lock.WaitAsync(cancellationToken);
+        try
+        {
+            if (IsStillInitialized(gate))
+            {
+                return;
+            }
+
+            await RunInitializationAsync(db, cancellationToken);
+            gate.DatabaseFilePath = TryResolveDatabaseFilePath(db);
+            gate.IsInitialized = true;
+        }
+        finally
+        {
+            gate.Lock.Release();
+        }
+    }
+
+    private static bool IsStillInitialized(InitializationGate gate) =>
+        gate.IsInitialized && (gate.DatabaseFilePath is null || File.Exists(gate.DatabaseFilePath));
+
+    private static string? TryResolveDatabaseFilePath(InvestmentsDbContext db)
+    {
+        if (db.Database.GetDbConnection() is not SqliteConnection sqliteConn)
+        {
+            return null;
+        }
+
+        string dataSource = sqliteConn.DataSource;
+        if (string.IsNullOrWhiteSpace(dataSource) ||
+            string.Equals(dataSource, ":memory:", StringComparison.OrdinalIgnoreCase) ||
+            dataSource.StartsWith("file::memory:", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        try
+        {
+            return Path.GetFullPath(dataSource);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static async Task RunInitializationAsync(
+        InvestmentsDbContext db,
+        CancellationToken cancellationToken)
     {
         var connection = db.Database.GetDbConnection();
         bool shouldClose = connection.State != ConnectionState.Open;

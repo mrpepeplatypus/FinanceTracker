@@ -113,7 +113,6 @@ public static class SmoothScrollBehavior
             return;
         }
 
-        // Let nested scrollable controls (e.g. DataGrid, ComboBox dropdowns, inner ScrollViewers) scroll first.
         if (HasNestedScrollableRegion(e.OriginalSource as DependencyObject, scrollViewer, e.Delta))
         {
             return;

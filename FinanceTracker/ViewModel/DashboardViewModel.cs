@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FinanceTracker.Core.Data;
@@ -946,7 +945,7 @@ public partial class DashboardViewModel : ObservableObject
         _currency.FormatCompactAmount(value, _localization.CurrentCulture);
 
     private string FormatTooltipCurrency(double value) =>
-        _currency.FormatAmount((decimal)value, _localization.CurrentCulture);
+        _currency.FormatAmount(ChartColorHelper.SafeToDecimal(value), _localization.CurrentCulture);
 
     private string CapitalizeFirst(string value)
     {

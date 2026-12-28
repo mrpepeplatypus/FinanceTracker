@@ -2,8 +2,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
-using FinanceTracker.Localization;
-using FinanceTracker.Model;
 using FinanceTracker.ViewModel;
 
 namespace FinanceTracker.View.CashFlow;
@@ -17,18 +15,9 @@ public partial class CashFlowViewUC : UserControl
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (DataContext is not CashFlowViewModel vm)
-        {
-            return;
-        }
-
-        try
+        if (DataContext is CashFlowViewModel vm)
         {
             await vm.EnsureLoadedCommand.ExecuteAsync(null);
-        }
-        catch (Exception ex)
-        {
-            vm.StatusMessage = LocalizationService.Current.Format(LocalizationKeys.CashFlowLoadError, ex.Message);
         }
     }
 
@@ -55,17 +44,4 @@ public partial class CashFlowViewUC : UserControl
 
         Keyboard.ClearFocus();
     }
-
-    private async void OnAmountKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter ||
-            sender is not FrameworkElement { DataContext: CashFlowEntryModel entry } ||
-            DataContext is not CashFlowViewModel vm)
-        {
-            return;
-        }
-
-        await vm.AddValueCommand.ExecuteAsync(entry);
-    }
 }
-

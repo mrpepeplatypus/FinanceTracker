@@ -42,15 +42,18 @@ public abstract partial class CashFlowViewModel : ObservableObject
     private readonly string _defaultCategoryNameKey;
     private readonly string[] _seedCategoryNameKeys;
 
+    private readonly SemaphoreSlim _operationLock = new(1, 1);
     private DateTime _selectedMonth;
     private bool _hasLoadedOnce;
     private bool _hasPreviousMonthItems;
+    private List<(string Name, decimal Value, DateTime? LastEdited, string ColorHex)> _lastPersistedSnapshot = new();
 
     public ObservableCollection<CashFlowEntryModel> Items { get; } = new();
 
     public string HeaderTitle => _localization.GetString(_headerTitleKey);
     public string TotalLabel => _localization.GetString(_totalLabelKey);
     public string ValueToolTip => _localization.GetString(_valueToolTipKey);
+    public string DefaultCategoryName => _localization.GetString(_defaultCategoryNameKey);
     public string AccentColorHex { get; }
     public string ValueColorHex { get; }
 
@@ -119,6 +122,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
         OnPropertyChanged(nameof(HeaderTitle));
         OnPropertyChanged(nameof(TotalLabel));
         OnPropertyChanged(nameof(ValueToolTip));
+        OnPropertyChanged(nameof(DefaultCategoryName));
         OnPropertyChanged(nameof(SelectedMonthDisplay));
         RebuildSummaryAndChart();
     }
@@ -131,6 +135,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
     public void ClearInMemoryData()
     {
         Items.Clear();
+        _lastPersistedSnapshot.Clear();
         _hasLoadedOnce = true;
         _hasPreviousMonthItems = false;
         StatusMessage = string.Empty;
@@ -157,11 +162,14 @@ public abstract partial class CashFlowViewModel : ObservableObject
             return;
         }
 
+        await _operationLock.WaitAsync();
         IsBusy = true;
         try
         {
+            int targetYear = _selectedMonth.Year;
+            int targetMonth = _selectedMonth.Month;
             await _repository.InitializeAsync();
-            var stored = await _repository.GetByMonthAsync(_kind, _selectedMonth.Year, _selectedMonth.Month);
+            var stored = await _repository.GetByMonthAsync(_kind, targetYear, targetMonth);
 
             bool shouldPersistDefaults = false;
             var loadedItems = new List<CashFlowEntryModel>();
@@ -209,10 +217,11 @@ public abstract partial class CashFlowViewModel : ObservableObject
 
             if (shouldPersistDefaults && Items.Count > 0)
             {
-                await PersistCurrentMonthAsync();
+                await _repository.SaveMonthAsync(_kind, targetYear, targetMonth, CreateMonthEntities(targetYear, targetMonth, Items));
             }
 
-            _hasPreviousMonthItems = await HasPreviousMonthItemsAsync();
+            _lastPersistedSnapshot = CaptureSnapshot(Items);
+            _hasPreviousMonthItems = await HasPreviousMonthItemsAsync(new DateTime(targetYear, targetMonth, 1));
             _hasLoadedOnce = true;
             RebuildSummaryAndChart();
             UpdateCanImportPreviousMonth();
@@ -227,6 +236,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+            _operationLock.Release();
         }
     }
 
@@ -245,6 +255,11 @@ public abstract partial class CashFlowViewModel : ObservableObject
     [RelayCommand]
     private async Task AddCategoryAsync()
     {
+        if (IsBusy)
+        {
+            return;
+        }
+
         var used = Items.Select(i => i.ColorHex).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var entry = new CashFlowEntryModel(
             _localization.GetString(_defaultCategoryNameKey),
@@ -266,9 +281,17 @@ public abstract partial class CashFlowViewModel : ObservableObject
             return;
         }
 
+        await _operationLock.WaitAsync();
         IsBusy = true;
         try
         {
+            if (Items.Count > 0)
+            {
+                return;
+            }
+
+            int targetYear = _selectedMonth.Year;
+            int targetMonth = _selectedMonth.Month;
             await _repository.InitializeAsync();
             var previousItems = await _repository.GetByMonthAsync(_kind, previousMonth.Year, previousMonth.Month);
             if (previousItems.Count == 0)
@@ -294,7 +317,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
                     colorHex));
             }
 
-            await _repository.SaveMonthAsync(_kind, _selectedMonth.Year, _selectedMonth.Month, CreateMonthEntities(importedItems));
+            await _repository.SaveMonthAsync(_kind, targetYear, targetMonth, CreateMonthEntities(targetYear, targetMonth, importedItems));
 
             Items.Clear();
             foreach (var item in importedItems)
@@ -302,6 +325,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
                 Items.Add(item);
             }
 
+            _lastPersistedSnapshot = CaptureSnapshot(Items);
             RebuildSummaryAndChart();
             UpdateCanImportPreviousMonth();
             StatusMessage = string.Empty;
@@ -313,13 +337,14 @@ public abstract partial class CashFlowViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+            _operationLock.Release();
         }
     }
 
     [RelayCommand]
     private async Task AddValueAsync(CashFlowEntryModel? item)
     {
-        if (item is null || !TryParsePositiveDecimal(item.AmountToAdd, out decimal amount))
+        if (IsBusy || item is null || !TryParsePositiveDecimal(item.AmountToAdd, out decimal amount))
         {
             return;
         }
@@ -332,7 +357,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
     [RelayCommand]
     private async Task UndoAsync(CashFlowEntryModel? item)
     {
-        if (item is null || !item.Undo())
+        if (IsBusy || item is null || !item.Undo())
         {
             return;
         }
@@ -344,7 +369,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
     [RelayCommand]
     private async Task RemoveAsync(CashFlowEntryModel? item)
     {
-        if (item is null || !Items.Contains(item))
+        if (IsBusy || item is null || !Items.Contains(item))
         {
             return;
         }
@@ -364,7 +389,11 @@ public abstract partial class CashFlowViewModel : ObservableObject
             return;
         }
 
-        Items.Remove(item);
+        if (IsBusy || !Items.Remove(item))
+        {
+            return;
+        }
+
         RebuildSummaryAndChart();
         UpdateCanImportPreviousMonth();
         await SafePersistAsync();
@@ -373,12 +402,30 @@ public abstract partial class CashFlowViewModel : ObservableObject
     [RelayCommand]
     private async Task CommitChangesAsync()
     {
+        if (IsBusy || !HasUnsavedChanges())
+        {
+            return;
+        }
+
         RebuildSummaryAndChart();
         await SafePersistAsync();
     }
 
     private async Task ChangeMonthAsync(int monthOffset)
     {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        int totalMonths = (_selectedMonth.Year * 12) + (_selectedMonth.Month - 1) + monthOffset;
+        const int minTotalMonths = 12;
+        const int maxTotalMonths = (9999 * 12) + 11;
+        if (totalMonths < minTotalMonths || totalMonths > maxTotalMonths)
+        {
+            return;
+        }
+
         _selectedMonth = _selectedMonth.AddMonths(monthOffset);
         OnPropertyChanged(nameof(SelectedMonthDisplay));
         OnPropertyChanged(nameof(SelectedYearDisplay));
@@ -387,6 +434,11 @@ public abstract partial class CashFlowViewModel : ObservableObject
 
     private async Task ChangeYearAsync(int yearOffset)
     {
+        if (IsBusy)
+        {
+            return;
+        }
+
         int targetYear = _selectedMonth.Year + yearOffset;
         if (targetYear < 1 || targetYear > 9999)
         {
@@ -400,25 +452,33 @@ public abstract partial class CashFlowViewModel : ObservableObject
 
     private async Task SafePersistAsync()
     {
+        int targetYear = _selectedMonth.Year;
+        int targetMonth = _selectedMonth.Month;
+        var entities = CreateMonthEntities(targetYear, targetMonth, Items);
+        var snapshot = CaptureSnapshot(Items);
+
+        await _operationLock.WaitAsync();
         try
         {
-            await PersistCurrentMonthAsync();
+            await _repository.SaveMonthAsync(_kind, targetYear, targetMonth, entities);
+            _lastPersistedSnapshot = snapshot;
             StatusMessage = string.Empty;
         }
         catch (Exception ex)
         {
             StatusMessage = _localization.Format(LocalizationKeys.CashFlowSaveError, ex.Message);
         }
+        finally
+        {
+            _operationLock.Release();
+        }
     }
 
-    private Task PersistCurrentMonthAsync() =>
-        _repository.SaveMonthAsync(_kind, _selectedMonth.Year, _selectedMonth.Month, CreateMonthEntities(Items));
-
-    private List<CashFlowItem> CreateMonthEntities(IEnumerable<CashFlowEntryModel> source) =>
+    private List<CashFlowItem> CreateMonthEntities(int year, int month, IEnumerable<CashFlowEntryModel> source) =>
         source.Select((item, idx) => new CashFlowItem
         {
-            Year = _selectedMonth.Year,
-            Month = _selectedMonth.Month,
+            Year = year,
+            Month = month,
             Kind = _kind,
             Name = item.Name,
             Value = item.Value,
@@ -427,6 +487,33 @@ public abstract partial class CashFlowViewModel : ObservableObject
             SortOrder = idx
         }).ToList();
 
+    private static List<(string Name, decimal Value, DateTime? LastEdited, string ColorHex)> CaptureSnapshot(
+        IEnumerable<CashFlowEntryModel> source) =>
+        source.Select(i => (i.Name ?? string.Empty, i.Value, i.LastEdited, i.ColorHex ?? string.Empty)).ToList();
+
+    private bool HasUnsavedChanges()
+    {
+        if (Items.Count != _lastPersistedSnapshot.Count)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < Items.Count; i++)
+        {
+            var current = Items[i];
+            var saved = _lastPersistedSnapshot[i];
+            if (!string.Equals(current.Name ?? string.Empty, saved.Name, StringComparison.Ordinal) ||
+                current.Value != saved.Value ||
+                current.LastEdited != saved.LastEdited ||
+                !string.Equals(current.ColorHex ?? string.Empty, saved.ColorHex, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private bool CanExecuteImportPreviousMonth() => CanImportPreviousMonth && !IsBusy;
 
     private void UpdateCanImportPreviousMonth()
@@ -434,9 +521,9 @@ public abstract partial class CashFlowViewModel : ObservableObject
         CanImportPreviousMonth = _hasPreviousMonthItems && Items.Count == 0;
     }
 
-    private async Task<bool> HasPreviousMonthItemsAsync()
+    private async Task<bool> HasPreviousMonthItemsAsync(DateTime currentMonth)
     {
-        if (!TryGetPreviousMonth(_selectedMonth, out var previousMonth))
+        if (!TryGetPreviousMonth(currentMonth, out var previousMonth))
         {
             return false;
         }
@@ -474,9 +561,9 @@ public abstract partial class CashFlowViewModel : ObservableObject
                 Values = new[] { (double)item.Value },
                 InnerRadius = 56,
                 HoverPushout = 6,
-                Fill = new SolidColorPaint(SKColor.Parse(item.ColorHex)),
+                Fill = new SolidColorPaint(ChartColorHelper.ParseOrDefault(item.ColorHex, ColorPalette[0])),
                 Stroke = new SolidColorPaint(SKColor.Parse("#1A1A1A"), 2),
-                ToolTipLabelFormatter = point => _currency.FormatAmount((decimal)point.Coordinate.PrimaryValue, _localization.CurrentCulture)
+                ToolTipLabelFormatter = point => _currency.FormatAmount(ChartColorHelper.SafeToDecimal(point.Coordinate.PrimaryValue), _localization.CurrentCulture)
             });
         }
 

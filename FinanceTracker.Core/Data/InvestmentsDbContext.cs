@@ -14,9 +14,12 @@ public sealed class InvestmentsDbContext : DbContext
     public DbSet<SavingsGoal> SavingsGoals => Set<SavingsGoal>();
     public DbSet<SavingsTransaction> SavingsTransactions => Set<SavingsTransaction>();
 
+    internal DbContextOptions Options { get; }
+
     public InvestmentsDbContext(DbContextOptions<InvestmentsDbContext> options)
         : base(options)
     {
+        Options = options;
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

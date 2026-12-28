@@ -27,7 +27,8 @@ public sealed class SavingsTests
             InvestmentTransaction? existing = null,
             IReadOnlyCollection<string>? knownTickers = null,
             IReadOnlyDictionary<string, decimal>? fxRates = null,
-            IReadOnlyDictionary<string, decimal>? heldQuantities = null) =>
+            IReadOnlyDictionary<string, decimal>? heldQuantities = null,
+            IReadOnlyCollection<InvestmentTransaction>? existingTransactions = null) =>
             Task.FromResult<InvestmentTransaction?>(null);
 
         public Task<PriceOverrideDialogResult?> ShowPriceOverrideDialogAsync(
@@ -399,5 +400,35 @@ public sealed class SavingsTests
         Assert.Empty(vm.HistoryTransactions);
         Assert.Equal(0m, vm.TotalSavedPln);
         Assert.False(vm.CanDepositToGoals);
+    }
+
+    [Fact]
+    public void SavingsGoalEditorViewModel_MaxYearDateAndDispose_DoNotThrowOrLeakSubscriptions()
+    {
+        Assert.Equal(
+            DateOnly.MaxValue,
+            SavingsGoalEditorViewModel.CalculatePeriodEnd(new DateOnly(9999, 12, 15), SavingsPeriodType.Yearly));
+        Assert.Equal(
+            DateOnly.MaxValue,
+            SavingsGoalEditorViewModel.CalculatePeriodEnd(new DateOnly(9999, 12, 15), SavingsPeriodType.Monthly));
+
+        var localization = new LocalizationService();
+        var goalVm = new SavingsGoalEditorViewModel(localization: localization);
+        var transferVm = new SavingsTransferViewModel(
+            SavingsTxType.Deposit,
+            new[] { new SavingsTransferTargetOption(1, "Fund", 100m) },
+            localization: localization);
+
+        int goalPropertyChanges = 0;
+        int transferPropertyChanges = 0;
+        goalVm.PropertyChanged += (_, _) => goalPropertyChanges++;
+        transferVm.PropertyChanged += (_, _) => transferPropertyChanges++;
+
+        goalVm.Dispose();
+        transferVm.Dispose();
+
+        localization.SetLanguage(AppLanguage.Polish);
+        Assert.Equal(0, goalPropertyChanges);
+        Assert.Equal(0, transferPropertyChanges);
     }
 }

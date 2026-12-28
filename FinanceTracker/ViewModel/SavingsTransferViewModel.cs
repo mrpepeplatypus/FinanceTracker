@@ -7,10 +7,11 @@ using FinanceTracker.Services;
 
 namespace FinanceTracker.ViewModel;
 
-public partial class SavingsTransferViewModel : ObservableObject
+public partial class SavingsTransferViewModel : ObservableObject, IDisposable
 {
     private readonly ILocalizationService _localization;
     private readonly ICurrencyService _currency;
+    private bool _disposed;
 
     public IReadOnlyList<SavingsTxType> AvailableTypes { get; } = Enum.GetValues<SavingsTxType>();
     public IReadOnlyList<SavingsTransferTargetOption> TargetOptions { get; }
@@ -144,5 +145,17 @@ public partial class SavingsTransferViewModel : ObservableObject
     {
         Result = null;
         RequestClose?.Invoke(false);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _localization.LanguageChanged -= OnLanguageChanged;
+        _currency.CurrencyChanged -= OnCurrencyChanged;
     }
 }

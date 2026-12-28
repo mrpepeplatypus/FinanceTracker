@@ -46,23 +46,54 @@ public sealed class CurrencyAmountConverter : IMultiValueConverter
                 value = d;
                 return true;
             case double dbl:
-                value = (decimal)dbl;
-                return true;
+                return TryFromDouble(dbl, out value);
             case float flt:
-                value = (decimal)flt;
-                return true;
+                return TryFromDouble(flt, out value);
             case int i:
                 value = i;
                 return true;
             case long l:
                 value = l;
                 return true;
+            case string text:
+                return ViewModel.DecimalInputParser.TryParse(text, out value);
             case IConvertible convertible:
-                value = convertible.ToDecimal(CultureInfo.InvariantCulture);
-                return true;
+                try
+                {
+                    value = convertible.ToDecimal(CultureInfo.InvariantCulture);
+                    return true;
+                }
+                catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException)
+                {
+                    value = 0m;
+                    return false;
+                }
             default:
                 value = 0m;
                 return false;
+        }
+    }
+
+    private static bool TryFromDouble(double dbl, out decimal value)
+    {
+        if (double.IsNaN(dbl) ||
+            double.IsInfinity(dbl) ||
+            dbl >= (double)decimal.MaxValue ||
+            dbl <= (double)decimal.MinValue)
+        {
+            value = 0m;
+            return false;
+        }
+
+        try
+        {
+            value = (decimal)dbl;
+            return true;
+        }
+        catch (OverflowException)
+        {
+            value = 0m;
+            return false;
         }
     }
 }

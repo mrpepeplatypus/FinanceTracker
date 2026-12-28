@@ -22,7 +22,8 @@ public sealed class ViewModelTests
             InvestmentTransaction? existing = null,
             IReadOnlyCollection<string>? knownTickers = null,
             IReadOnlyDictionary<string, decimal>? fxRates = null,
-            IReadOnlyDictionary<string, decimal>? heldQuantities = null) =>
+            IReadOnlyDictionary<string, decimal>? heldQuantities = null,
+            IReadOnlyCollection<InvestmentTransaction>? existingTransactions = null) =>
             Task.FromResult(NextTransaction);
 
         public Task<PriceOverrideDialogResult?> ShowPriceOverrideDialogAsync(
@@ -582,5 +583,82 @@ public sealed class ViewModelTests
         vm.ShowDashboardCommand.Execute(null);
         Assert.True(vm.IsDashboardActive);
         Assert.False(vm.IsSettingsActive);
+    }
+
+    private sealed class CountingCashFlowRepository : ICashFlowRepository
+    {
+        private readonly ICashFlowRepository _inner;
+        public int SaveCallCount { get; private set; }
+
+        public CountingCashFlowRepository(ICashFlowRepository inner)
+        {
+            _inner = inner;
+        }
+
+        public Task InitializeAsync(CancellationToken cancellationToken = default) =>
+            _inner.InitializeAsync(cancellationToken);
+
+        public Task<IReadOnlyList<CashFlowItem>> GetByMonthAsync(CashFlowKind kind, int year, int month, CancellationToken cancellationToken = default) =>
+            _inner.GetByMonthAsync(kind, year, month, cancellationToken);
+
+        public Task<IReadOnlyList<CashFlowItem>> GetAllAsync(CancellationToken cancellationToken = default) =>
+            _inner.GetAllAsync(cancellationToken);
+
+        public async Task SaveMonthAsync(CashFlowKind kind, int year, int month, IReadOnlyList<CashFlowItem> items, CancellationToken cancellationToken = default)
+        {
+            SaveCallCount++;
+            await _inner.SaveMonthAsync(kind, year, month, items, cancellationToken);
+        }
+
+        public Task<bool> HasAnyItemsAsync(CancellationToken cancellationToken = default) =>
+            _inner.HasAnyItemsAsync(cancellationToken);
+    }
+
+    [Fact]
+    public async Task CashFlowViewModel_UnchangedCommitSkipsSave_AndMalformedColorRendersSafely()
+    {
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync();
+        var options = new DbContextOptionsBuilder<InvestmentsDbContext>()
+            .UseSqlite(conn)
+            .Options;
+
+        var innerRepo = new SqliteCashFlowRepository(() => new InvestmentsDbContext(options));
+        await innerRepo.InitializeAsync();
+        int year = DateTime.Today.Year;
+        int month = DateTime.Today.Month;
+        await innerRepo.SaveMonthAsync(CashFlowKind.Income, year, month, new[]
+        {
+            new CashFlowItem { Name = "Job", Value = 4500m, ColorHex = "invalid-hex-color" }
+        });
+
+        var countingRepo = new CountingCashFlowRepository(innerRepo);
+        var vm = new IncomeListVM(countingRepo, new StubDialogService());
+        await vm.EnsureLoadedAsync();
+
+        Assert.True(vm.HasChartData);
+        Assert.Single(vm.ChartSeries);
+        Assert.Equal(0, countingRepo.SaveCallCount);
+
+        await vm.CommitChangesCommand.ExecuteAsync(null);
+        Assert.Equal(0, countingRepo.SaveCallCount);
+
+        vm.Items[0].Name = "Updated Job";
+        await vm.CommitChangesCommand.ExecuteAsync(null);
+        Assert.Equal(1, countingRepo.SaveCallCount);
+    }
+
+    [Fact]
+    public void ConfirmDialogViewModel_RaisesRequestCloseForConfirmAndCancel()
+    {
+        var vm = new ConfirmDialogViewModel("Delete", "Confirm delete?");
+        bool? closedResult = null;
+        vm.RequestClose += ok => closedResult = ok;
+
+        vm.ConfirmCommand.Execute(null);
+        Assert.True(closedResult);
+
+        vm.CancelCommand.Execute(null);
+        Assert.False(closedResult);
     }
 }

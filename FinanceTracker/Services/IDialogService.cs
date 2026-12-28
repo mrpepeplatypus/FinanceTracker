@@ -12,7 +12,8 @@ public interface IDialogService
         InvestmentTransaction? existing = null,
         IReadOnlyCollection<string>? knownTickers = null,
         IReadOnlyDictionary<string, decimal>? fxRates = null,
-        IReadOnlyDictionary<string, decimal>? heldQuantities = null);
+        IReadOnlyDictionary<string, decimal>? heldQuantities = null,
+        IReadOnlyCollection<InvestmentTransaction>? existingTransactions = null);
 
     Task<PriceOverrideDialogResult?> ShowPriceOverrideDialogAsync(
         string ticker,

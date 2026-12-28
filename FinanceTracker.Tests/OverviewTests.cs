@@ -606,4 +606,34 @@ public sealed class OverviewTests
 
         Assert.Null(caught);
     }
+
+    [Fact]
+    public void BuildSnapshot_BoundedHistoryWithLateInMonthTransaction_KeepsHistoryDatesNonDecreasing()
+    {
+        var today = new DateOnly(2026, 12, 10);
+        var txs = new[]
+        {
+            new InvestmentTransaction { Id = 1, Date = new DateOnly(2026, 7, 5), Type = InvestmentTxType.Deposit, UnitPrice = 4000m },
+            new InvestmentTransaction { Id = 2, Date = new DateOnly(2026, 12, 25), Type = InvestmentTxType.Deposit, UnitPrice = 1500m }
+        };
+
+        var snap = _analytics.BuildSnapshot(
+            Array.Empty<CashFlowItem>(),
+            txs,
+            new Dictionary<string, MarketPriceEntry>(),
+            new Dictionary<string, decimal>(),
+            OverviewPeriod.SixMonths,
+            2026,
+            today);
+
+        var points = snap.Investments.HistoryPoints;
+        Assert.Equal(6, points.Count);
+        for (int i = 1; i < points.Count; i++)
+        {
+            Assert.True(points[i].Date >= points[i - 1].Date);
+        }
+
+        Assert.Equal(new DateOnly(2026, 12, 25), points[^1].Date);
+        Assert.Equal(5500m, points[^1].ValuePln);
+    }
 }

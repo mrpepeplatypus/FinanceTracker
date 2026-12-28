@@ -472,5 +472,41 @@ public sealed class PortfolioCalculatorTests
         Assert.Equal(585m, snapshot.Summary.AvailableCashPln);
         Assert.Equal(-15m, snapshot.Summary.RealizedProfitLossPln);
     }
+
+    [Fact]
+    public void CalculateHistoricalValuesPln_MatchesIndividualSliceCalculationsExactDecimal()
+    {
+        var txs = new[]
+        {
+            new InvestmentTransaction { Id = 1, Date = new DateOnly(2025, 1, 10), Type = InvestmentTxType.Deposit, UnitPrice = 15000m, Fee = 5m },
+            new InvestmentTransaction { Id = 2, Date = new DateOnly(2025, 1, 12), Type = InvestmentTxType.Buy, Ticker = "SPYL.DE", AssetClass = AssetClass.Etf, Quantity = 50m, UnitPrice = 12.5m, Currency = "EUR", ExchangeRateToPln = 4.25m, Fee = 2m },
+            new InvestmentTransaction { Id = 3, Date = new DateOnly(2025, 3, 5), Type = InvestmentTxType.Dividend, Ticker = "SPYL.DE", AssetClass = AssetClass.Etf, Quantity = 1m, UnitPrice = 40m, Tax = 7.6m, Currency = "EUR", ExchangeRateToPln = 4.30m },
+            new InvestmentTransaction { Id = 4, Date = new DateOnly(2025, 6, 20), Type = InvestmentTxType.Sell, Ticker = "SPYL.DE", AssetClass = AssetClass.Etf, Quantity = 20m, UnitPrice = 14m, Currency = "EUR", ExchangeRateToPln = 4.35m, Fee = 1.5m, Tax = 12m },
+            new InvestmentTransaction { Id = 5, Date = new DateOnly(2025, 9, 1), Type = InvestmentTxType.Withdrawal, UnitPrice = 2000m, Fee = 3m }
+        };
+
+        var checkpoints = new[]
+        {
+            new DateOnly(2025, 1, 1),
+            new DateOnly(2025, 1, 31),
+            new DateOnly(2025, 3, 31),
+            new DateOnly(2025, 6, 30),
+            new DateOnly(2025, 12, 31)
+        };
+
+        var batchValues = _calculator.CalculateHistoricalValuesPln(txs, checkpoints);
+        var emptyPrices = new Dictionary<string, MarketPriceEntry>();
+        var emptyFx = new Dictionary<string, decimal>();
+
+        Assert.Equal(checkpoints.Length, batchValues.Count);
+        for (int i = 0; i < checkpoints.Length; i++)
+        {
+            var slice = txs.Where(t => t.Date <= checkpoints[i]).ToList();
+            decimal expected = slice.Count > 0
+                ? _calculator.Calculate(slice, emptyPrices, emptyFx).Summary.TotalPortfolioValuePln
+                : 0m;
+            Assert.Equal(expected, batchValues[i]);
+        }
+    }
 }
 

@@ -32,7 +32,8 @@ public sealed class ClearAllDataTests
             InvestmentTransaction? existing = null,
             IReadOnlyCollection<string>? knownTickers = null,
             IReadOnlyDictionary<string, decimal>? fxRates = null,
-            IReadOnlyDictionary<string, decimal>? heldQuantities = null) =>
+            IReadOnlyDictionary<string, decimal>? heldQuantities = null,
+            IReadOnlyCollection<InvestmentTransaction>? existingTransactions = null) =>
             Task.FromResult<InvestmentTransaction?>(null);
 
         public Task<PriceOverrideDialogResult?> ShowPriceOverrideDialogAsync(

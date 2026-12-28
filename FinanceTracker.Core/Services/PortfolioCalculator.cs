@@ -18,6 +18,22 @@ public sealed class PortfolioCalculator : IPortfolioCalculator
         public decimal LastTradeFxRate { get; set; } = 1m;
     }
 
+    private sealed class LedgerReplayState
+    {
+        public Dictionary<string, decimal> TxFxFallback { get; } = new(StringComparer.OrdinalIgnoreCase)
+        {
+            [BaseCurrency] = 1m
+        };
+
+        public Dictionary<string, PositionState> Positions { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public decimal AvailableCashPln { get; set; }
+        public decimal RealizedProfitLossPln { get; set; }
+        public decimal NetDepositedCapitalPln { get; set; }
+        public decimal ClosedCostBasisPln { get; set; }
+        public decimal PeakExternalCapitalPln { get; set; }
+        public decimal TotalDividendsAndInterestPln { get; set; }
+    }
+
     public PortfolioSnapshot Calculate(
         IReadOnlyCollection<InvestmentTransaction> transactions,
         IReadOnlyDictionary<string, decimal> currentPricesPln,
@@ -73,130 +89,16 @@ public sealed class PortfolioCalculator : IPortfolioCalculator
             }
         }
 
-        var txFxFallback = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
-        {
-            [BaseCurrency] = 1m
-        };
-
-        var positions = new Dictionary<string, PositionState>(StringComparer.OrdinalIgnoreCase);
-        decimal availableCashPln = 0m;
-        decimal realizedProfitLossPln = 0m;
-        decimal netDepositedCapitalPln = 0m;
-        decimal closedCostBasisPln = 0m;
-        decimal peakExternalCapitalPln = 0m;
-        decimal totalDividendsAndInterestPln = 0m;
+        var state = new LedgerReplayState();
 
         // Order same-day entries logically so a backdated buy still precedes a same-day sell.
-        var ordered = transactions
-            .OrderBy(t => t.Date)
-            .ThenBy(t => GetSameDayPriority(t.Type))
-            .ThenBy(t => t.Id);
-
+        var ordered = OrderChronologically(transactions);
         foreach (var tx in ordered)
         {
-            string ticker = NormalizeTicker(tx.Ticker);
-            string currency = NormalizeCurrency(tx.Currency);
-            decimal fxRate = tx.ExchangeRateToPln > 0m ? tx.ExchangeRateToPln : 1m;
-            if (!string.Equals(currency, BaseCurrency, StringComparison.OrdinalIgnoreCase) && tx.ExchangeRateToPln > 0m)
-            {
-                txFxFallback[currency] = tx.ExchangeRateToPln;
-            }
-
-            switch (tx.Type)
-            {
-                case InvestmentTxType.Buy:
-                    if (tx.Quantity <= 0m || string.IsNullOrEmpty(ticker))
-                    {
-                        continue;
-                    }
-
-                    // Buy commission is capitalized into cost basis so average buy price reflects breakeven.
-                    decimal buyCostPln = (tx.Quantity * tx.UnitPrice + tx.Fee) * fxRate;
-                    if (!positions.TryGetValue(ticker, out var buyPos))
-                    {
-                        buyPos = new PositionState { Ticker = ticker };
-                        positions[ticker] = buyPos;
-                    }
-
-                    buyPos.AssetClass = tx.AssetClass;
-                    buyPos.Currency = currency;
-                    buyPos.Quantity += tx.Quantity;
-                    buyPos.CostBasisPln += buyCostPln;
-                    buyPos.LastTradePrice = tx.UnitPrice;
-                    buyPos.LastTradeCurrency = currency;
-                    buyPos.LastTradeFxRate = fxRate;
-
-                    availableCashPln -= buyCostPln;
-                    break;
-
-                case InvestmentTxType.Sell:
-                    if (tx.Quantity <= 0m || string.IsNullOrEmpty(ticker))
-                    {
-                        continue;
-                    }
-
-                    if (!positions.TryGetValue(ticker, out var sellPos) || sellPos.Quantity <= 0m)
-                    {
-                        continue;
-                    }
-
-                    decimal soldQty = Math.Min(tx.Quantity, sellPos.Quantity);
-                    decimal soldRatio = soldQty / tx.Quantity;
-                    decimal effectiveProceedsPln = ((soldQty * tx.UnitPrice) - (tx.Fee * soldRatio) - (tx.Tax * soldRatio)) * fxRate;
-                    availableCashPln += effectiveProceedsPln;
-
-                    // Clear exact remaining cost basis on full close to avoid decimal division dust.
-                    decimal removedCostPln = soldQty == sellPos.Quantity
-                        ? sellPos.CostBasisPln
-                        : (sellPos.CostBasisPln / sellPos.Quantity) * soldQty;
-
-                    sellPos.Quantity -= soldQty;
-                    sellPos.CostBasisPln -= removedCostPln;
-                    sellPos.LastTradePrice = tx.UnitPrice;
-                    sellPos.LastTradeCurrency = currency;
-                    sellPos.LastTradeFxRate = fxRate;
-
-                    realizedProfitLossPln += effectiveProceedsPln - removedCostPln;
-                    closedCostBasisPln += removedCostPln;
-                    break;
-
-                case InvestmentTxType.Dividend:
-                case InvestmentTxType.Interest:
-                    decimal passiveGross = tx.Quantity > 0m ? tx.Quantity * tx.UnitPrice : tx.UnitPrice;
-                    decimal passiveNetPln = (passiveGross - tx.Fee - tx.Tax) * fxRate;
-                    realizedProfitLossPln += passiveNetPln;
-                    totalDividendsAndInterestPln += passiveNetPln;
-                    availableCashPln += passiveNetPln;
-                    break;
-
-                case InvestmentTxType.Deposit:
-                    decimal depositGross = tx.Quantity > 0m ? tx.Quantity * tx.UnitPrice : tx.UnitPrice;
-                    decimal depositGrossPln = depositGross * fxRate;
-                    decimal depositFeePln = tx.Fee * fxRate;
-                    availableCashPln += depositGrossPln - depositFeePln;
-                    netDepositedCapitalPln += depositGrossPln;
-                    realizedProfitLossPln -= depositFeePln;
-                    break;
-
-                case InvestmentTxType.Withdrawal:
-                    decimal withdrawalGross = tx.Quantity > 0m ? tx.Quantity * tx.UnitPrice : tx.UnitPrice;
-                    decimal withdrawalGrossPln = withdrawalGross * fxRate;
-                    decimal withdrawalFeePln = tx.Fee * fxRate;
-                    availableCashPln -= withdrawalGrossPln + withdrawalFeePln;
-                    netDepositedCapitalPln -= withdrawalGrossPln;
-                    realizedProfitLossPln -= withdrawalFeePln;
-                    break;
-            }
-
-            // Track peak out-of-pocket capital (deposits plus any unrecorded cash deficit) for stable ROI.
-            decimal externalCapitalPln = netDepositedCapitalPln + Math.Max(0m, -availableCashPln);
-            if (externalCapitalPln > peakExternalCapitalPln)
-            {
-                peakExternalCapitalPln = externalCapitalPln;
-            }
+            ApplyTransaction(state, tx);
         }
 
-        var activePositions = positions.Values
+        var activePositions = state.Positions.Values
             .Where(p => p.Quantity > 0m)
             .ToList();
 
@@ -206,7 +108,7 @@ public sealed class PortfolioCalculator : IPortfolioCalculator
 
         foreach (var pos in activePositions)
         {
-            (decimal currentPricePln, string priceSource) = ResolveCurrentPricePln(pos, priceLookup, fxLookup, txFxFallback);
+            (decimal currentPricePln, string priceSource) = ResolveCurrentPricePln(pos, priceLookup, fxLookup, state.TxFxFallback);
             decimal marketValuePln = pos.Quantity * currentPricePln;
             holdingsMarketValuePln += marketValuePln;
             openCostBasisPln += pos.CostBasisPln;
@@ -240,12 +142,12 @@ public sealed class PortfolioCalculator : IPortfolioCalculator
         }
 
         decimal unrealizedProfitLossPln = holdingsMarketValuePln - openCostBasisPln;
-        decimal totalProfitLossPln = unrealizedProfitLossPln + realizedProfitLossPln;
-        decimal totalPortfolioValuePln = holdingsMarketValuePln + Math.Max(0m, availableCashPln);
+        decimal totalProfitLossPln = unrealizedProfitLossPln + state.RealizedProfitLossPln;
+        decimal totalPortfolioValuePln = holdingsMarketValuePln + Math.Max(0m, state.AvailableCashPln);
 
-        decimal returnDenominator = peakExternalCapitalPln > 0m
-            ? peakExternalCapitalPln
-            : Math.Max(openCostBasisPln, closedCostBasisPln);
+        decimal returnDenominator = state.PeakExternalCapitalPln > 0m
+            ? state.PeakExternalCapitalPln
+            : Math.Max(openCostBasisPln, state.ClosedCostBasisPln);
 
         decimal totalProfitLossPercent = returnDenominator > 0m
             ? totalProfitLossPln / returnDenominator
@@ -255,18 +157,179 @@ public sealed class PortfolioCalculator : IPortfolioCalculator
             totalPortfolioValuePln,
             holdingsMarketValuePln,
             openCostBasisPln,
-            netDepositedCapitalPln,
+            state.NetDepositedCapitalPln,
             unrealizedProfitLossPln,
-            realizedProfitLossPln,
+            state.RealizedProfitLossPln,
             totalProfitLossPln,
             totalProfitLossPercent,
-            availableCashPln,
-            totalDividendsAndInterestPln);
+            state.AvailableCashPln,
+            state.TotalDividendsAndInterestPln);
 
         return new PortfolioSnapshot(summary, holdings);
     }
 
-    private static int GetSameDayPriority(InvestmentTxType type) => type switch
+    public IReadOnlyList<decimal> CalculateHistoricalValuesPln(
+        IReadOnlyCollection<InvestmentTransaction> transactions,
+        IReadOnlyList<DateOnly> checkpointDates)
+    {
+        if (checkpointDates.Count == 0)
+        {
+            return Array.Empty<decimal>();
+        }
+
+        var values = new decimal[checkpointDates.Count];
+        if (transactions.Count == 0)
+        {
+            return values;
+        }
+
+        var ordered = OrderChronologically(transactions).ToList();
+        var state = new LedgerReplayState();
+        var baseFxOnly = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
+        {
+            [BaseCurrency] = 1m
+        };
+
+        int txIndex = 0;
+        for (int i = 0; i < checkpointDates.Count; i++)
+        {
+            DateOnly cutoff = checkpointDates[i];
+            while (txIndex < ordered.Count && ordered[txIndex].Date <= cutoff)
+            {
+                ApplyTransaction(state, ordered[txIndex]);
+                txIndex++;
+            }
+
+            decimal holdingsMarketValuePln = 0m;
+            foreach (var pos in state.Positions.Values)
+            {
+                if (pos.Quantity <= 0m)
+                {
+                    continue;
+                }
+
+                decimal fallbackFx = TryResolveFxRate(pos.LastTradeCurrency, baseFxOnly, state.TxFxFallback, pos) ?? 1m;
+                holdingsMarketValuePln += pos.Quantity * (pos.LastTradePrice * fallbackFx);
+            }
+
+            values[i] = holdingsMarketValuePln + Math.Max(0m, state.AvailableCashPln);
+        }
+
+        return values;
+    }
+
+    private static IOrderedEnumerable<InvestmentTransaction> OrderChronologically(
+        IEnumerable<InvestmentTransaction> transactions) =>
+        transactions
+            .OrderBy(t => t.Date)
+            .ThenBy(t => GetSameDayPriority(t.Type))
+            .ThenBy(t => t.Id);
+
+    private static void ApplyTransaction(LedgerReplayState state, InvestmentTransaction tx)
+    {
+        string ticker = NormalizeTicker(tx.Ticker);
+        string currency = NormalizeCurrency(tx.Currency);
+        decimal fxRate = tx.ExchangeRateToPln > 0m ? tx.ExchangeRateToPln : 1m;
+        if (!string.Equals(currency, BaseCurrency, StringComparison.OrdinalIgnoreCase) && tx.ExchangeRateToPln > 0m)
+        {
+            state.TxFxFallback[currency] = tx.ExchangeRateToPln;
+        }
+
+        switch (tx.Type)
+        {
+            case InvestmentTxType.Buy:
+                if (tx.Quantity <= 0m || string.IsNullOrEmpty(ticker))
+                {
+                    return;
+                }
+
+                // Buy commission is capitalized into cost basis so average buy price reflects breakeven.
+                decimal buyCostPln = (tx.Quantity * tx.UnitPrice + tx.Fee) * fxRate;
+                if (!state.Positions.TryGetValue(ticker, out var buyPos))
+                {
+                    buyPos = new PositionState { Ticker = ticker };
+                    state.Positions[ticker] = buyPos;
+                }
+
+                buyPos.AssetClass = tx.AssetClass;
+                buyPos.Currency = currency;
+                buyPos.Quantity += tx.Quantity;
+                buyPos.CostBasisPln += buyCostPln;
+                buyPos.LastTradePrice = tx.UnitPrice;
+                buyPos.LastTradeCurrency = currency;
+                buyPos.LastTradeFxRate = fxRate;
+
+                state.AvailableCashPln -= buyCostPln;
+                break;
+
+            case InvestmentTxType.Sell:
+                if (tx.Quantity <= 0m || string.IsNullOrEmpty(ticker))
+                {
+                    return;
+                }
+
+                if (!state.Positions.TryGetValue(ticker, out var sellPos) || sellPos.Quantity <= 0m)
+                {
+                    return;
+                }
+
+                decimal soldQty = Math.Min(tx.Quantity, sellPos.Quantity);
+                decimal soldRatio = soldQty / tx.Quantity;
+                decimal effectiveProceedsPln = ((soldQty * tx.UnitPrice) - (tx.Fee * soldRatio) - (tx.Tax * soldRatio)) * fxRate;
+                state.AvailableCashPln += effectiveProceedsPln;
+
+                // Clear exact remaining cost basis on full close to avoid decimal division dust.
+                decimal removedCostPln = soldQty == sellPos.Quantity
+                    ? sellPos.CostBasisPln
+                    : (sellPos.CostBasisPln / sellPos.Quantity) * soldQty;
+
+                sellPos.Quantity -= soldQty;
+                sellPos.CostBasisPln -= removedCostPln;
+                sellPos.LastTradePrice = tx.UnitPrice;
+                sellPos.LastTradeCurrency = currency;
+                sellPos.LastTradeFxRate = fxRate;
+
+                state.RealizedProfitLossPln += effectiveProceedsPln - removedCostPln;
+                state.ClosedCostBasisPln += removedCostPln;
+                break;
+
+            case InvestmentTxType.Dividend:
+            case InvestmentTxType.Interest:
+                decimal passiveGross = tx.Quantity > 0m ? tx.Quantity * tx.UnitPrice : tx.UnitPrice;
+                decimal passiveNetPln = (passiveGross - tx.Fee - tx.Tax) * fxRate;
+                state.RealizedProfitLossPln += passiveNetPln;
+                state.TotalDividendsAndInterestPln += passiveNetPln;
+                state.AvailableCashPln += passiveNetPln;
+                break;
+
+            case InvestmentTxType.Deposit:
+                decimal depositGross = tx.Quantity > 0m ? tx.Quantity * tx.UnitPrice : tx.UnitPrice;
+                decimal depositGrossPln = depositGross * fxRate;
+                decimal depositFeePln = tx.Fee * fxRate;
+                state.AvailableCashPln += depositGrossPln - depositFeePln;
+                state.NetDepositedCapitalPln += depositGrossPln;
+                state.RealizedProfitLossPln -= depositFeePln;
+                break;
+
+            case InvestmentTxType.Withdrawal:
+                decimal withdrawalGross = tx.Quantity > 0m ? tx.Quantity * tx.UnitPrice : tx.UnitPrice;
+                decimal withdrawalGrossPln = withdrawalGross * fxRate;
+                decimal withdrawalFeePln = tx.Fee * fxRate;
+                state.AvailableCashPln -= withdrawalGrossPln + withdrawalFeePln;
+                state.NetDepositedCapitalPln -= withdrawalGrossPln;
+                state.RealizedProfitLossPln -= withdrawalFeePln;
+                break;
+        }
+
+        // Track peak out-of-pocket capital (deposits plus any unrecorded cash deficit) for stable ROI.
+        decimal externalCapitalPln = state.NetDepositedCapitalPln + Math.Max(0m, -state.AvailableCashPln);
+        if (externalCapitalPln > state.PeakExternalCapitalPln)
+        {
+            state.PeakExternalCapitalPln = externalCapitalPln;
+        }
+    }
+
+    public static int GetSameDayPriority(InvestmentTxType type) => type switch
     {
         InvestmentTxType.Deposit => 0,
         InvestmentTxType.Buy => 1,
@@ -294,7 +357,6 @@ public sealed class PortfolioCalculator : IPortfolioCalculator
             }
         }
 
-        // Fall back to last trade price when no market price or matching FX rate exists.
         decimal fallbackFx = TryResolveFxRate(pos.LastTradeCurrency, fxLookup, txFxFallback, pos) ?? 1m;
         return (pos.LastTradePrice * fallbackFx, "Last Trade");
     }

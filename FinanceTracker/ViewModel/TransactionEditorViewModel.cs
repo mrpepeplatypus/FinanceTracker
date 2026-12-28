@@ -8,12 +8,13 @@ using FinanceTracker.Localization;
 
 namespace FinanceTracker.ViewModel;
 
-public partial class TransactionEditorViewModel : ObservableObject
+public partial class TransactionEditorViewModel : ObservableObject, IDisposable
 {
     private readonly int _editingId;
     private readonly InvestmentTransaction? _original;
     private readonly Dictionary<string, decimal> _fxRates;
     private readonly Dictionary<string, decimal> _heldQuantities;
+    private readonly IReadOnlyCollection<InvestmentTransaction>? _existingTransactions;
     private readonly bool _validateHeldQuantities;
     private readonly IMarketDataService? _marketDataService;
     private readonly IFxRateService? _fxRateService;
@@ -115,16 +116,18 @@ public partial class TransactionEditorViewModel : ObservableObject
         IReadOnlyDictionary<string, decimal>? heldQuantities = null,
         IMarketDataService? marketDataService = null,
         IFxRateService? fxRateService = null,
-        ILocalizationService? localization = null)
+        ILocalizationService? localization = null,
+        IReadOnlyCollection<InvestmentTransaction>? existingTransactions = null)
     {
         _original = existing;
         _marketDataService = marketDataService;
         _fxRateService = fxRateService;
         _localization = localization ?? LocalizationService.Current;
+        _existingTransactions = existingTransactions;
         _fxRates = fxRates is not null
             ? new Dictionary<string, decimal>(fxRates, StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-        _validateHeldQuantities = heldQuantities is not null;
+        _validateHeldQuantities = heldQuantities is not null || existingTransactions is not null;
         _heldQuantities = heldQuantities is not null
             ? new Dictionary<string, decimal>(heldQuantities, StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
@@ -394,7 +397,8 @@ public partial class TransactionEditorViewModel : ObservableObject
 
             if (Type == InvestmentTxType.Sell && _validateHeldQuantities)
             {
-                decimal availableQty = ResolveAvailableQuantityForSell(normalizedTicker);
+                DateOnly sellDate = DateOnly.FromDateTime(Date.Value);
+                decimal availableQty = ResolveAvailableQuantityForSell(normalizedTicker, sellDate);
                 if (quantity > availableQty)
                 {
                     ErrorMessage = _localization.Format(LocalizationKeys.TxDialogErrorOversell, quantity, normalizedTicker, availableQty);
@@ -441,7 +445,7 @@ public partial class TransactionEditorViewModel : ObservableObject
             }
         }
 
-        Result = new InvestmentTransaction
+        var candidate = new InvestmentTransaction
         {
             Id = _editingId,
             Date = DateOnly.FromDateTime(Date.Value),
@@ -457,6 +461,14 @@ public partial class TransactionEditorViewModel : ObservableObject
             Notes = Notes?.Trim() ?? string.Empty
         };
 
+        if (!TryValidateEditedBuyTimeline(candidate, out string timelineError))
+        {
+            ErrorMessage = timelineError;
+            return;
+        }
+
+        Result = candidate;
+
         CancelPendingAutoFx();
         ErrorMessage = string.Empty;
         RequestClose?.Invoke(true);
@@ -470,8 +482,18 @@ public partial class TransactionEditorViewModel : ObservableObject
         RequestClose?.Invoke(false);
     }
 
-    private decimal ResolveAvailableQuantityForSell(string normalizedTicker)
+    public void Dispose()
     {
+        CancelPendingAutoFx();
+    }
+
+    private decimal ResolveAvailableQuantityForSell(string normalizedTicker, DateOnly sellDate)
+    {
+        if (_existingTransactions is not null)
+        {
+            return ResolveChronologicalMaxSell(normalizedTicker, sellDate);
+        }
+
         _heldQuantities.TryGetValue(normalizedTicker, out decimal held);
 
         if (_original is not null &&
@@ -488,5 +510,102 @@ public partial class TransactionEditorViewModel : ObservableObject
         }
 
         return held;
+    }
+
+    private decimal ResolveChronologicalMaxSell(string normalizedTicker, DateOnly sellDate)
+    {
+        int candidateId = IsEditMode ? _editingId : int.MaxValue;
+        int sellPriority = PortfolioCalculator.GetSameDayPriority(InvestmentTxType.Sell);
+
+        var tickerTxs = _existingTransactions!
+            .Where(t => (!IsEditMode || t.Id != _editingId) &&
+                        string.Equals(t.Ticker?.Trim(), normalizedTicker, StringComparison.OrdinalIgnoreCase) &&
+                        t.Type is InvestmentTxType.Buy or InvestmentTxType.Sell)
+            .OrderBy(t => t.Date)
+            .ThenBy(t => PortfolioCalculator.GetSameDayPriority(t.Type))
+            .ThenBy(t => t.Id)
+            .ToList();
+
+        decimal runningQty = 0m;
+        decimal? minBalanceFromSellPoint = null;
+        bool passedSellPoint = false;
+
+        foreach (var tx in tickerTxs)
+        {
+            int txPriority = PortfolioCalculator.GetSameDayPriority(tx.Type);
+            if (!passedSellPoint &&
+                (tx.Date > sellDate ||
+                 (tx.Date == sellDate && (txPriority > sellPriority || (txPriority == sellPriority && tx.Id > candidateId)))))
+            {
+                passedSellPoint = true;
+                minBalanceFromSellPoint = runningQty;
+            }
+
+            if (tx.Type == InvestmentTxType.Buy)
+            {
+                runningQty += tx.Quantity;
+            }
+            else if (tx.Type == InvestmentTxType.Sell)
+            {
+                runningQty -= tx.Quantity;
+            }
+
+            if (passedSellPoint)
+            {
+                minBalanceFromSellPoint = Math.Min(minBalanceFromSellPoint!.Value, runningQty);
+            }
+        }
+
+        decimal maxSellable = minBalanceFromSellPoint ?? runningQty;
+        return Math.Max(0m, maxSellable);
+    }
+
+    private bool TryValidateEditedBuyTimeline(InvestmentTransaction candidate, out string error)
+    {
+        error = string.Empty;
+        if (_existingTransactions is null || _original is null || _original.Type != InvestmentTxType.Buy)
+        {
+            return true;
+        }
+
+        string originalTicker = _original.Ticker?.Trim().ToUpperInvariant() ?? string.Empty;
+        if (string.IsNullOrEmpty(originalTicker))
+        {
+            return true;
+        }
+
+        var timeline = _existingTransactions
+            .Where(t => t.Id != _editingId)
+            .Append(candidate)
+            .Where(t => string.Equals(t.Ticker?.Trim(), originalTicker, StringComparison.OrdinalIgnoreCase) &&
+                        t.Type is InvestmentTxType.Buy or InvestmentTxType.Sell)
+            .OrderBy(t => t.Date)
+            .ThenBy(t => PortfolioCalculator.GetSameDayPriority(t.Type))
+            .ThenBy(t => t.Id);
+
+        decimal runningQty = 0m;
+        foreach (var tx in timeline)
+        {
+            if (tx.Type == InvestmentTxType.Buy)
+            {
+                runningQty += tx.Quantity;
+            }
+            else if (tx.Type == InvestmentTxType.Sell)
+            {
+                if (tx.Quantity > runningQty)
+                {
+                    error = _localization.Format(
+                        LocalizationKeys.TxDialogErrorOversell,
+                        tx.Quantity,
+                        originalTicker,
+                        Math.Max(0m, runningQty));
+                    return false;
+                }
+
+                runningQty -= tx.Quantity;
+            }
+        }
+
+        return true;
     }
 }

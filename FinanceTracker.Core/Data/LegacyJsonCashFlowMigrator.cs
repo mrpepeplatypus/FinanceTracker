@@ -37,6 +37,7 @@ public static class LegacyJsonCashFlowMigrator
 
         if (await repository.HasAnyItemsAsync(cancellationToken))
         {
+            ArchiveMigratedFile(legacyJsonPath);
             return new JsonMigrationResult(false, false, null);
         }
 
@@ -74,6 +75,7 @@ public static class LegacyJsonCashFlowMigrator
 
         await ImportBucketAsync(repository, CashFlowKind.Income, incomesByMonth, cancellationToken);
         await ImportBucketAsync(repository, CashFlowKind.Spending, spendingsByMonth, cancellationToken);
+        ArchiveMigratedFile(legacyJsonPath);
 
         return new JsonMigrationResult(true, false, null);
     }
@@ -121,11 +123,25 @@ public static class LegacyJsonCashFlowMigrator
             && month is >= 1 and <= 12;
     }
 
+    private static void ArchiveMigratedFile(string filePath)
+    {
+        try
+        {
+            if (File.Exists(filePath))
+            {
+                File.Move(filePath, $"{filePath}.migrated.bak", overwrite: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     private static string BackupUnreadableFile(string filePath)
     {
         string timestamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
         string backupPath = $"{filePath}.corrupt.{timestamp}.bak";
-        File.Copy(filePath, backupPath, overwrite: true);
+        File.Move(filePath, backupPath, overwrite: true);
         return backupPath;
     }
 }

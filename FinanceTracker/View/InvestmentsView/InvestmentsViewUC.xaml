@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:lvc2="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
+             xmlns:domain="clr-namespace:FinanceTracker.Core.Domain;assembly=FinanceTracker.Core"
              xmlns:vm="clr-namespace:FinanceTracker.ViewModel"
              xmlns:loc="clr-namespace:FinanceTracker.Localization"
              xmlns:curr="clr-namespace:FinanceTracker.Currency"
@@ -730,16 +731,38 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="{loc:Translate Investments_ColQty}"
-                                                    Width="0.8*"
-                                                    MinWidth="70"
-                                                    Binding="{Binding Quantity, StringFormat='{}{0:0.######}'}"/>
+                                <DataGridTemplateColumn Header="{loc:Translate Investments_ColQty}"
+                                                        Width="0.8*"
+                                                        MinWidth="70">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="&#x2014;"/>
+                                                        <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Type}" Value="{x:Static domain:InvestmentTxType.Buy}">
+                                                                <Setter Property="Text" Value="{Binding Quantity, StringFormat='{}{0:0.######}'}"/>
+                                                                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Type}" Value="{x:Static domain:InvestmentTxType.Sell}">
+                                                                <Setter Property="Text" Value="{Binding Quantity, StringFormat='{}{0:0.######}'}"/>
+                                                                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                                 <DataGridTemplateColumn Header="{loc:Translate Investments_ColPriceFx}" Width="1.1*" MinWidth="110">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel>
                                                 <TextBlock Foreground="{StaticResource TextPrimaryBrush}">
-                                                    <Run Text="{Binding UnitPrice, StringFormat='{}{0:N2}'}"/>
+                                                    <Run Text="{Binding UnitPrice, StringFormat='{}{0:#,##0.00####}'}"/>
                                                     <Run Text=" "/>
                                                     <Run Text="{Binding Currency}"/>
                                                 </TextBlock>

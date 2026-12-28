@@ -6,7 +6,7 @@ using FinanceTracker.Localization;
 
 namespace FinanceTracker.ViewModel;
 
-public partial class SavingsGoalEditorViewModel : ObservableObject
+public partial class SavingsGoalEditorViewModel : ObservableObject, IDisposable
 {
     private readonly int _existingId;
     private readonly DateTime _existingCreatedAtUtc;
@@ -14,6 +14,7 @@ public partial class SavingsGoalEditorViewModel : ObservableObject
     private readonly ICurrencyService _currency;
     private readonly DateOnly _today;
     private bool _suppressDateSync;
+    private bool _disposed;
 
     public IReadOnlyList<SavingsPeriodType> AvailablePeriods { get; } = Enum.GetValues<SavingsPeriodType>();
 
@@ -240,11 +241,34 @@ public partial class SavingsGoalEditorViewModel : ObservableObject
         RequestClose?.Invoke(false);
     }
 
-    public static DateOnly CalculatePeriodEnd(DateOnly startDate, SavingsPeriodType periodType) => periodType switch
+    public void Dispose()
     {
-        SavingsPeriodType.Monthly => startDate.AddMonths(1),
-        SavingsPeriodType.Quarterly => startDate.AddMonths(3),
-        SavingsPeriodType.Yearly => startDate.AddYears(1),
-        _ => startDate.AddMonths(1)
-    };
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _localization.LanguageChanged -= OnLanguageChanged;
+        _currency.CurrencyChanged -= OnCurrencyChanged;
+    }
+
+    public static DateOnly CalculatePeriodEnd(DateOnly startDate, SavingsPeriodType periodType)
+    {
+        int monthsToAdd = periodType switch
+        {
+            SavingsPeriodType.Monthly => 1,
+            SavingsPeriodType.Quarterly => 3,
+            SavingsPeriodType.Yearly => 12,
+            _ => 1
+        };
+
+        int maxRemainingMonths = ((DateOnly.MaxValue.Year - startDate.Year) * 12) + (DateOnly.MaxValue.Month - startDate.Month);
+        if (monthsToAdd > maxRemainingMonths)
+        {
+            return DateOnly.MaxValue;
+        }
+
+        return startDate.AddMonths(monthsToAdd);
+    }
 }

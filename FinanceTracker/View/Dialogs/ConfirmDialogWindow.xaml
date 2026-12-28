@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:FinanceTracker.Localization"
+        Title="{Binding Title}"
         Language="{Binding CurrentXmlLanguage, Source={x:Static loc:LocalizationService.Current}}"
         Width="400"
         SizeToContent="Height"
@@ -33,23 +34,24 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <TextBlock x:Name="HeaderTitleText"
-                           Grid.Column="0"
+                <TextBlock Grid.Column="0"
+                           Text="{Binding Title}"
                            FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                            FontSize="12"
                            Foreground="#CCCCCC"
+                           TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center"
-                           Margin="14,0,0,0"/>
+                           Margin="14,0,8,0"/>
 
                 <Button Grid.Column="1"
                         Content="X"
-                        Click="OnCancelClick"
+                        Command="{Binding CancelCommand}"
                         Style="{StaticResource DialogCloseButtonStyle}"
                         IsCancel="True"/>
             </Grid>
 
             <StackPanel Grid.Row="1" Margin="20,16,20,20">
-                <TextBlock x:Name="MessageText"
+                <TextBlock Text="{Binding Message}"
                            FontSize="13"
                            Foreground="{StaticResource TextPrimaryBrush}"
                            TextWrapping="Wrap"
@@ -57,14 +59,14 @@
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Content="{loc:Translate Common_Cancel}"
-                            Click="OnCancelClick"
+                            Command="{Binding CancelCommand}"
                             Style="{StaticResource DialogActionButtonStyle}"
                             Background="#2E2E2E"
                             Foreground="#D0D0D0"
                             Margin="0,0,10,0"
                             IsCancel="True"/>
                     <Button Content="{loc:Translate Common_Confirm}"
-                            Click="OnConfirmClick"
+                            Command="{Binding ConfirmCommand}"
                             Style="{StaticResource DialogActionButtonStyle}"
                             Background="{StaticResource DangerBgBrush}"
                             Foreground="{StaticResource DangerTextBrush}"

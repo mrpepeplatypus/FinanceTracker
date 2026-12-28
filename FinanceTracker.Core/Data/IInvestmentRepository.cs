@@ -11,8 +11,22 @@ public interface IInvestmentRepository
     Task DeleteTransactionAsync(int transactionId, CancellationToken cancellationToken = default);
     Task<IReadOnlyDictionary<string, MarketPriceEntry>> GetAllMarketPricesAsync(CancellationToken cancellationToken = default);
     Task UpsertMarketPriceAsync(MarketPriceEntry entry, CancellationToken cancellationToken = default);
+    async Task UpsertMarketPricesAsync(IEnumerable<MarketPriceEntry> entries, CancellationToken cancellationToken = default)
+    {
+        foreach (var entry in entries)
+        {
+            await UpsertMarketPriceAsync(entry, cancellationToken);
+        }
+    }
     Task DeleteMarketPriceAsync(string ticker, CancellationToken cancellationToken = default);
     Task<IReadOnlyDictionary<string, decimal>> GetAllFxRatesAsync(CancellationToken cancellationToken = default);
     Task UpsertFxRateAsync(FxRateEntry entry, CancellationToken cancellationToken = default);
+    async Task UpsertFxRatesAsync(IEnumerable<FxRateEntry> entries, CancellationToken cancellationToken = default)
+    {
+        foreach (var entry in entries)
+        {
+            await UpsertFxRateAsync(entry, cancellationToken);
+        }
+    }
 }
 

@@ -212,11 +212,24 @@
                                                     Margin="0,0,10,0"/>
 
                                             <TextBlock Grid.Column="1"
-                                                       Text="{Binding Name}"
                                                        VerticalAlignment="Center"
                                                        FontSize="13"
                                                        Foreground="{StaticResource TextPrimaryBrush}"
-                                                       TextTrimming="CharacterEllipsis"/>
+                                                       TextTrimming="CharacterEllipsis">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="{Binding Name}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Name}" Value="">
+                                                                <Setter Property="Text" Value="{Binding DataContext.DefaultCategoryName, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Name}" Value="{x:Null}">
+                                                                <Setter Property="Text" Value="{Binding DataContext.DefaultCategoryName, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
 
                                             <TextBlock Grid.Column="2"
                                                        Text="{curr:CurrencyAmount Value}"
@@ -338,8 +351,13 @@
                                              Background="{StaticResource AppBgBrush}"
                                              FontSize="13"
                                              Margin="0,0,8,0"
-                                             ToolTip="{loc:Translate CashFlow_AmountToolTip}"
-                                             KeyDown="OnAmountKeyDown"/>
+                                             ToolTip="{loc:Translate CashFlow_AmountToolTip}">
+                                        <TextBox.InputBindings>
+                                            <KeyBinding Key="Return"
+                                                        Command="{Binding DataContext.AddValueCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                        CommandParameter="{Binding}"/>
+                                        </TextBox.InputBindings>
+                                    </TextBox>
 
                                     <Button Grid.Column="4"
                                             Content="{loc:Translate CashFlow_AddButton}"

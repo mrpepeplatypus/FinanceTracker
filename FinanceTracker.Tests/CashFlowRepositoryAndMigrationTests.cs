@@ -117,4 +117,41 @@ public sealed class CashFlowRepositoryAndMigrationTests : IAsyncLifetime
             Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task LegacyJsonMigrator_ArchivesMigratedFile_SoSubsequentEmptyDatabaseDoesNotResurrectData()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"ft_archive_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string jsonPath = Path.Combine(tempDir, "data.json");
+
+        try
+        {
+            await File.WriteAllTextAsync(jsonPath, """
+                {
+                  "IncomesByMonth": {
+                    "2026-10": [
+                      { "Name": "Job", "Value": 5000.00, "ColorHex": "#2ECC71" }
+                    ]
+                  }
+                }
+                """);
+
+            var firstRun = await LegacyJsonCashFlowMigrator.MigrateIfNeededAsync(_repository, jsonPath);
+            Assert.True(firstRun.Migrated);
+            Assert.False(File.Exists(jsonPath));
+            Assert.True(File.Exists($"{jsonPath}.migrated.bak"));
+
+            await _repository.SaveMonthAsync(CashFlowKind.Income, 2026, 10, Array.Empty<CashFlowItem>());
+            Assert.False(await _repository.HasAnyItemsAsync());
+
+            var secondRun = await LegacyJsonCashFlowMigrator.MigrateIfNeededAsync(_repository, jsonPath);
+            Assert.False(secondRun.Migrated);
+            Assert.False(await _repository.HasAnyItemsAsync());
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }

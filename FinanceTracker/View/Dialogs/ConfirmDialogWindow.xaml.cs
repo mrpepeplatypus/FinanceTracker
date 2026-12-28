@@ -1,25 +1,38 @@
 using System.Windows;
+using System.Windows.Interop;
+using FinanceTracker.ViewModel;
 
 namespace FinanceTracker.View.Dialogs;
 
 public partial class ConfirmDialogWindow : Window
 {
     public ConfirmDialogWindow(string title, string message)
+        : this(new ConfirmDialogViewModel(title, message))
+    {
+    }
+
+    public ConfirmDialogWindow(ConfirmDialogViewModel viewModel)
     {
         InitializeComponent();
-        Title = title;
-        HeaderTitleText.Text = title;
-        MessageText.Text = message;
+        DataContext = viewModel;
+        viewModel.RequestClose += ApplyCloseResult;
     }
 
-    private void OnConfirmClick(object sender, RoutedEventArgs e)
+    private void ApplyCloseResult(bool confirmed)
     {
-        DialogResult = true;
-    }
+        if (!ComponentDispatcher.IsThreadModal)
+        {
+            Close();
+            return;
+        }
 
-    private void OnCancelClick(object sender, RoutedEventArgs e)
-    {
-        DialogResult = false;
+        try
+        {
+            DialogResult = confirmed;
+        }
+        catch (InvalidOperationException)
+        {
+            Close();
+        }
     }
 }
-

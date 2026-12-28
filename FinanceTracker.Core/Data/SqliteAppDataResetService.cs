@@ -47,9 +47,18 @@ public sealed class SqliteAppDataResetService : IAppDataResetService
         await tx.CommitAsync(cancellationToken);
 
         // Remove legacy cash-flow JSON so startup migration does not re-import cleared entries.
-        if (!string.IsNullOrWhiteSpace(_legacyJsonPath) && File.Exists(_legacyJsonPath))
+        if (!string.IsNullOrWhiteSpace(_legacyJsonPath))
         {
-            File.Delete(_legacyJsonPath);
+            if (File.Exists(_legacyJsonPath))
+            {
+                File.Delete(_legacyJsonPath);
+            }
+
+            string migratedBackupPath = $"{_legacyJsonPath}.migrated.bak";
+            if (File.Exists(migratedBackupPath))
+            {
+                File.Delete(migratedBackupPath);
+            }
         }
 
         DataCleared?.Invoke(this, EventArgs.Empty);

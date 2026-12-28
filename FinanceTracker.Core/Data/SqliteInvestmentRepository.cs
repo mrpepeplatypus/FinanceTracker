@@ -95,32 +95,58 @@ public sealed class SqliteInvestmentRepository : IInvestmentRepository
         return result;
     }
 
-    public async Task UpsertMarketPriceAsync(
+    public Task UpsertMarketPriceAsync(
         MarketPriceEntry entry,
+        CancellationToken cancellationToken = default) =>
+        UpsertMarketPricesAsync(new[] { entry }, cancellationToken);
+
+    public async Task UpsertMarketPricesAsync(
+        IEnumerable<MarketPriceEntry> entries,
         CancellationToken cancellationToken = default)
     {
-        string ticker = entry.Ticker.Trim().ToUpperInvariant();
-        string currency = string.IsNullOrWhiteSpace(entry.Currency) ? "PLN" : entry.Currency.Trim().ToUpperInvariant();
+        var normalizedEntries = entries
+            .Where(e => !string.IsNullOrWhiteSpace(e.Ticker))
+            .GroupBy(e => e.Ticker.Trim().ToUpperInvariant(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.Last())
+            .ToList();
+
+        if (normalizedEntries.Count == 0)
+        {
+            return;
+        }
 
         await using var db = _contextFactory();
-        var existing = await db.MarketPrices.FirstOrDefaultAsync(p => p.Ticker == ticker, cancellationToken);
-        if (existing is null)
+        var tickers = normalizedEntries.Select(e => e.Ticker.Trim().ToUpperInvariant()).ToList();
+        var existingByTicker = await db.MarketPrices
+            .Where(p => tickers.Contains(p.Ticker))
+            .ToDictionaryAsync(p => p.Ticker, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+        foreach (var entry in normalizedEntries)
         {
-            db.MarketPrices.Add(new MarketPriceEntry
+            string ticker = entry.Ticker.Trim().ToUpperInvariant();
+            string currency = string.IsNullOrWhiteSpace(entry.Currency) ? "PLN" : entry.Currency.Trim().ToUpperInvariant();
+            DateTime updatedAt = entry.UpdatedAtUtc == default ? DateTime.UtcNow : entry.UpdatedAtUtc;
+
+            if (!existingByTicker.TryGetValue(ticker, out var existing))
             {
-                Ticker = ticker,
-                Price = entry.Price,
-                Currency = currency,
-                UpdatedAtUtc = entry.UpdatedAtUtc == default ? DateTime.UtcNow : entry.UpdatedAtUtc,
-                IsManualOverride = entry.IsManualOverride
-            });
-        }
-        else
-        {
-            existing.Price = entry.Price;
-            existing.Currency = currency;
-            existing.UpdatedAtUtc = entry.UpdatedAtUtc == default ? DateTime.UtcNow : entry.UpdatedAtUtc;
-            existing.IsManualOverride = entry.IsManualOverride;
+                var created = new MarketPriceEntry
+                {
+                    Ticker = ticker,
+                    Price = entry.Price,
+                    Currency = currency,
+                    UpdatedAtUtc = updatedAt,
+                    IsManualOverride = entry.IsManualOverride
+                };
+                db.MarketPrices.Add(created);
+                existingByTicker[ticker] = created;
+            }
+            else
+            {
+                existing.Price = entry.Price;
+                existing.Currency = currency;
+                existing.UpdatedAtUtc = updatedAt;
+                existing.IsManualOverride = entry.IsManualOverride;
+            }
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -162,29 +188,51 @@ public sealed class SqliteInvestmentRepository : IInvestmentRepository
         return result;
     }
 
-    public async Task UpsertFxRateAsync(FxRateEntry entry, CancellationToken cancellationToken = default)
+    public Task UpsertFxRateAsync(FxRateEntry entry, CancellationToken cancellationToken = default) =>
+        UpsertFxRatesAsync(new[] { entry }, cancellationToken);
+
+    public async Task UpsertFxRatesAsync(
+        IEnumerable<FxRateEntry> entries,
+        CancellationToken cancellationToken = default)
     {
-        string currency = entry.Currency.Trim().ToUpperInvariant();
-        if (string.IsNullOrEmpty(currency))
+        var normalizedEntries = entries
+            .Where(e => !string.IsNullOrWhiteSpace(e.Currency))
+            .GroupBy(e => e.Currency.Trim().ToUpperInvariant(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.Last())
+            .ToList();
+
+        if (normalizedEntries.Count == 0)
         {
             return;
         }
 
         await using var db = _contextFactory();
-        var existing = await db.FxRates.FirstOrDefaultAsync(r => r.Currency == currency, cancellationToken);
-        if (existing is null)
+        var currencies = normalizedEntries.Select(e => e.Currency.Trim().ToUpperInvariant()).ToList();
+        var existingByCurrency = await db.FxRates
+            .Where(r => currencies.Contains(r.Currency))
+            .ToDictionaryAsync(r => r.Currency, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+        foreach (var entry in normalizedEntries)
         {
-            db.FxRates.Add(new FxRateEntry
+            string currency = entry.Currency.Trim().ToUpperInvariant();
+            DateTime updatedAt = entry.UpdatedAtUtc == default ? DateTime.UtcNow : entry.UpdatedAtUtc;
+
+            if (!existingByCurrency.TryGetValue(currency, out var existing))
             {
-                Currency = currency,
-                RateToPln = entry.RateToPln,
-                UpdatedAtUtc = entry.UpdatedAtUtc == default ? DateTime.UtcNow : entry.UpdatedAtUtc
-            });
-        }
-        else
-        {
-            existing.RateToPln = entry.RateToPln;
-            existing.UpdatedAtUtc = entry.UpdatedAtUtc == default ? DateTime.UtcNow : entry.UpdatedAtUtc;
+                var created = new FxRateEntry
+                {
+                    Currency = currency,
+                    RateToPln = entry.RateToPln,
+                    UpdatedAtUtc = updatedAt
+                };
+                db.FxRates.Add(created);
+                existingByCurrency[currency] = created;
+            }
+            else
+            {
+                existing.RateToPln = entry.RateToPln;
+                existing.UpdatedAtUtc = updatedAt;
+            }
         }
 
         await db.SaveChangesAsync(cancellationToken);

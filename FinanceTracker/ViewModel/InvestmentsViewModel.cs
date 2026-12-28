@@ -137,6 +137,7 @@ public partial class InvestmentsViewModel : ObservableObject
     private InvestmentTransaction? _selectedTransaction;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanTriggerRefresh))]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -159,7 +160,7 @@ public partial class InvestmentsViewModel : ObservableObject
     public bool IsGroupedByTicker => AllocationGrouping == AllocationGroupingMode.Ticker;
     public bool IsGroupedByCurrency => AllocationGrouping == AllocationGroupingMode.Currency;
     public bool CanRefreshMarketData => _marketDataService is not null || _fxRateService is not null;
-    public bool CanTriggerRefresh => CanRefreshMarketData && !IsRefreshingMarketData;
+    public bool CanTriggerRefresh => CanRefreshMarketData && !IsRefreshingMarketData && !IsBusy;
     public string RefreshButtonLabel => _localization.GetString(
         IsRefreshingMarketData
             ? LocalizationKeys.InvestmentsRefreshing
@@ -260,7 +261,7 @@ public partial class InvestmentsViewModel : ObservableObject
     [RelayCommand]
     public async Task RefreshMarketDataAsync()
     {
-        if (IsRefreshingMarketData || !CanRefreshMarketData)
+        if (IsBusy || IsRefreshingMarketData || !CanRefreshMarketData)
         {
             return;
         }
@@ -332,6 +333,9 @@ public partial class InvestmentsViewModel : ObservableObject
                     });
 
                     var results = await Task.WhenAll(quoteTasks);
+                    var batchPrices = new List<MarketPriceEntry>(results.Length);
+                    var quoteCurrencies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
                     foreach (var item in results)
                     {
                         if (_marketPrices.TryGetValue(item.Ticker, out var currentEntry) && currentEntry.IsManualOverride)
@@ -362,12 +366,21 @@ public partial class InvestmentsViewModel : ObservableObject
                             IsManualOverride = false
                         };
 
-                        await _repository.UpsertMarketPriceAsync(entry);
+                        batchPrices.Add(entry);
                         _marketPrices[item.Ticker] = entry;
+                        quoteCurrencies.Add(entry.Currency);
                         fetchedPrices++;
                         anySuccess = true;
+                    }
 
-                        await EnsureQuoteCurrencyFxAsync(entry.Currency, latestNbpRates);
+                    if (batchPrices.Count > 0)
+                    {
+                        await _repository.UpsertMarketPricesAsync(batchPrices);
+                    }
+
+                    foreach (string quoteCurrency in quoteCurrencies)
+                    {
+                        await EnsureQuoteCurrencyFxAsync(quoteCurrency, latestNbpRates);
                     }
                 }
             }
@@ -451,7 +464,8 @@ public partial class InvestmentsViewModel : ObservableObject
             null,
             GetKnownTickers(),
             _fxRates,
-            GetHeldQuantities());
+            GetHeldQuantities(),
+            _allTransactions);
 
         if (created is null)
         {
@@ -463,6 +477,7 @@ public partial class InvestmentsViewModel : ObservableObject
         {
             var saved = await _repository.AddTransactionAsync(created);
             _allTransactions.Add(saved);
+            SortTransactionsInPlace();
             await SeedFxRateIfMissingAsync(saved);
             if (saved.Type == InvestmentTxType.Buy && !string.IsNullOrEmpty(saved.Ticker))
             {
@@ -509,7 +524,8 @@ public partial class InvestmentsViewModel : ObservableObject
             target,
             GetKnownTickers(),
             _fxRates,
-            GetHeldQuantities());
+            GetHeldQuantities(),
+            _allTransactions);
 
         if (updated is null)
         {
@@ -524,6 +540,7 @@ public partial class InvestmentsViewModel : ObservableObject
             if (idx >= 0)
             {
                 _allTransactions[idx] = updated;
+                SortTransactionsInPlace();
             }
 
             await SeedFxRateIfMissingAsync(updated);
@@ -534,6 +551,7 @@ public partial class InvestmentsViewModel : ObservableObject
                 await TryFetchLiveQuoteForTickerAsync(updated.Ticker);
             }
 
+            await EnsureQuoteCurrencyFxAsync(updated.Currency, null);
             RecalculatePortfolio();
             int updatedId = updated.Id;
             SetStatus(() => _localization.Format(LocalizationKeys.InvestmentsStatusUpdatedTx, updatedId));
@@ -716,7 +734,7 @@ public partial class InvestmentsViewModel : ObservableObject
 
     private async Task<bool> ApplyFetchedFxRatesAsync(IReadOnlyDictionary<string, decimal> latestRates)
     {
-        bool updatedAny = false;
+        var entries = new List<FxRateEntry>(latestRates.Count);
         DateTime now = DateTime.UtcNow;
         foreach (var pair in latestRates)
         {
@@ -728,18 +746,26 @@ public partial class InvestmentsViewModel : ObservableObject
                 continue;
             }
 
-            var entry = new FxRateEntry
+            entries.Add(new FxRateEntry
             {
                 Currency = currency,
                 RateToPln = pair.Value,
                 UpdatedAtUtc = now
-            };
-            await _repository.UpsertFxRateAsync(entry);
-            _fxRates[currency] = pair.Value;
-            updatedAny = true;
+            });
         }
 
-        return updatedAny;
+        if (entries.Count == 0)
+        {
+            return false;
+        }
+
+        await _repository.UpsertFxRatesAsync(entries);
+        foreach (var entry in entries)
+        {
+            _fxRates[entry.Currency] = entry.RateToPln;
+        }
+
+        return true;
     }
 
     private async Task EnsureQuoteCurrencyFxAsync(
@@ -903,11 +929,18 @@ public partial class InvestmentsViewModel : ObservableObject
     private Dictionary<string, decimal> GetHeldQuantities() =>
         Holdings.ToDictionary(h => h.Ticker, h => h.Quantity, StringComparer.OrdinalIgnoreCase);
 
+    private void SortTransactionsInPlace()
+    {
+        _allTransactions.Sort(static (a, b) =>
+        {
+            int dateCmp = b.Date.CompareTo(a.Date);
+            return dateCmp != 0 ? dateCmp : b.Id.CompareTo(a.Id);
+        });
+    }
+
     private void RefreshFilteredLedger()
     {
-        IEnumerable<InvestmentTransaction> query = _allTransactions
-            .OrderByDescending(t => t.Date)
-            .ThenByDescending(t => t.Id);
+        IEnumerable<InvestmentTransaction> query = _allTransactions;
 
         if (!string.Equals(SelectedLedgerFilter, "All", StringComparison.OrdinalIgnoreCase) &&
             Enum.TryParse<InvestmentTxType>(SelectedLedgerFilter, out var filterType))
@@ -1030,9 +1063,9 @@ public partial class InvestmentsViewModel : ObservableObject
                 Values = new[] { (double)slice.ValuePln },
                 InnerRadius = 56,
                 HoverPushout = 6,
-                Fill = new SolidColorPaint(SKColor.Parse(slice.ColorHex)),
+                Fill = new SolidColorPaint(ChartColorHelper.ParseOrDefault(slice.ColorHex, ChartPalette[0])),
                 Stroke = new SolidColorPaint(SKColor.Parse("#1A1A1A"), 2),
-                ToolTipLabelFormatter = point => _currency.FormatAmount((decimal)point.Coordinate.PrimaryValue, _localization.CurrentCulture)
+                ToolTipLabelFormatter = point => _currency.FormatAmount(ChartColorHelper.SafeToDecimal(point.Coordinate.PrimaryValue), _localization.CurrentCulture)
             });
         }
 

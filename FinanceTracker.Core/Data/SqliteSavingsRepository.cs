@@ -73,22 +73,14 @@ public sealed class SqliteSavingsRepository : ISavingsRepository
         await using var db = _contextFactory();
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        var linked = await db.SavingsTransactions
+        await db.SavingsTransactions
             .Where(t => t.GoalId == goalId)
-            .ToListAsync(cancellationToken);
+            .ExecuteDeleteAsync(cancellationToken);
 
-        if (linked.Count > 0)
-        {
-            db.SavingsTransactions.RemoveRange(linked);
-        }
+        await db.SavingsGoals
+            .Where(g => g.Id == goalId)
+            .ExecuteDeleteAsync(cancellationToken);
 
-        var existing = await db.SavingsGoals.FirstOrDefaultAsync(g => g.Id == goalId, cancellationToken);
-        if (existing is not null)
-        {
-            db.SavingsGoals.Remove(existing);
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
     }
 

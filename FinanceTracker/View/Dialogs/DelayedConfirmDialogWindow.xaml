@@ -39,8 +39,9 @@
                            FontFamily="{StaticResource JetBrainsMonoSemiBold}"
                            FontSize="12"
                            Foreground="#CCCCCC"
+                           TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center"
-                           Margin="14,0,0,0"/>
+                           Margin="14,0,8,0"/>
 
                 <Button Grid.Column="1"
                         Content="X"

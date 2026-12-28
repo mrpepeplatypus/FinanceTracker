@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using FinanceTracker.Localization;
 using FinanceTracker.ViewModel;
 
 namespace FinanceTracker.View.Savings;
@@ -14,19 +13,9 @@ public partial class SavingsViewUC : UserControl
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (DataContext is not SavingsViewModel vm)
-        {
-            return;
-        }
-
-        try
+        if (DataContext is SavingsViewModel vm)
         {
             await vm.EnsureLoadedCommand.ExecuteAsync(null);
         }
-        catch (Exception ex)
-        {
-            vm.StatusMessage = LocalizationService.Current.Format(LocalizationKeys.SavingsStatusLoadFailed, ex.Message);
-        }
     }
 }
-

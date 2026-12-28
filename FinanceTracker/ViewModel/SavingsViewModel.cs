@@ -653,6 +653,12 @@ public partial class SavingsViewModel : ObservableObject
     {
         HistoryTransactions.Clear();
 
+        var goalNamesById = new Dictionary<int, string>(_allGoals.Count);
+        foreach (var goal in _allGoals)
+        {
+            goalNamesById[goal.Id] = goal.Name;
+        }
+
         IEnumerable<SavingsTransaction> query = _allTransactions;
         if (!string.Equals(SelectedHistoryFilter, "All", StringComparison.OrdinalIgnoreCase) &&
             Enum.TryParse<SavingsTxType>(SelectedHistoryFilter, ignoreCase: true, out var filterType))
@@ -663,7 +669,7 @@ public partial class SavingsViewModel : ObservableObject
         string search = HistorySearchQuery.Trim();
         foreach (var tx in query)
         {
-            string goalName = ResolveGoalName(tx.GoalId);
+            string goalName = goalNamesById.GetValueOrDefault(tx.GoalId, string.Empty);
             if (!string.IsNullOrEmpty(search) &&
                 !goalName.Contains(search, StringComparison.OrdinalIgnoreCase) &&
                 !tx.Notes.Contains(search, StringComparison.OrdinalIgnoreCase))
@@ -724,9 +730,9 @@ public partial class SavingsViewModel : ObservableObject
                 Values = new[] { (double)slice.Amount },
                 InnerRadius = 56,
                 HoverPushout = 5,
-                Fill = new SolidColorPaint(SKColor.Parse(slice.ColorHex)),
+                Fill = new SolidColorPaint(ChartColorHelper.ParseOrDefault(slice.ColorHex, "#2ECC71")),
                 Stroke = new SolidColorPaint(SKColor.Parse("#1A1A1A"), 2),
-                ToolTipLabelFormatter = point => _currency.FormatAmount((decimal)point.Coordinate.PrimaryValue, _localization.CurrentCulture)
+                ToolTipLabelFormatter = point => _currency.FormatAmount(ChartColorHelper.SafeToDecimal(point.Coordinate.PrimaryValue), _localization.CurrentCulture)
             });
         }
 

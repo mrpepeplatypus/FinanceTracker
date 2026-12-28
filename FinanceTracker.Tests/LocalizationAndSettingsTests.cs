@@ -61,7 +61,8 @@ public sealed class LocalizationAndSettingsTests
             InvestmentTransaction? existing = null,
             IReadOnlyCollection<string>? knownTickers = null,
             IReadOnlyDictionary<string, decimal>? fxRates = null,
-            IReadOnlyDictionary<string, decimal>? heldQuantities = null) =>
+            IReadOnlyDictionary<string, decimal>? heldQuantities = null,
+            IReadOnlyCollection<InvestmentTransaction>? existingTransactions = null) =>
             Task.FromResult<InvestmentTransaction?>(null);
 
         public Task<PriceOverrideDialogResult?> ShowPriceOverrideDialogAsync(
@@ -603,6 +604,12 @@ public sealed class LocalizationAndSettingsTests
             currency.SetCurrency(AppCurrency.Usd);
             Assert.Equal("1,250.50 $", converter.Convert(new object[] { 1250.5m, AppCurrency.Usd, AppLanguage.English }, typeof(string), CurrencyAmountFormat.Standard, CultureInfo.InvariantCulture));
             Assert.Equal("+1,250.50 $", converter.Convert(new object[] { 1250.5m, AppCurrency.Usd, AppLanguage.English }, typeof(string), CurrencyAmountFormat.Signed, CultureInfo.InvariantCulture));
+
+            Assert.Equal(string.Empty, converter.Convert(new object[] { double.NaN }, typeof(string), CurrencyAmountFormat.Standard, CultureInfo.InvariantCulture));
+            Assert.Equal(string.Empty, converter.Convert(new object[] { double.PositiveInfinity }, typeof(string), CurrencyAmountFormat.Standard, CultureInfo.InvariantCulture));
+            Assert.Equal(string.Empty, converter.Convert(new object[] { float.NegativeInfinity }, typeof(string), CurrencyAmountFormat.Standard, CultureInfo.InvariantCulture));
+            Assert.Equal(string.Empty, converter.Convert(new object[] { "not-a-number" }, typeof(string), CurrencyAmountFormat.Standard, CultureInfo.InvariantCulture));
+            Assert.Equal(string.Empty, converter.Convert(new object[] { string.Empty }, typeof(string), CurrencyAmountFormat.Standard, CultureInfo.InvariantCulture));
         }
         finally
         {

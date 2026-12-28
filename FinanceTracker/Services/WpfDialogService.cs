@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Interop;
 using FinanceTracker.Core.Domain;
 using FinanceTracker.Core.Services;
 using FinanceTracker.Currency;
@@ -33,23 +34,25 @@ public sealed class WpfDialogService : IDialogService
         InvestmentTransaction? existing = null,
         IReadOnlyCollection<string>? knownTickers = null,
         IReadOnlyDictionary<string, decimal>? fxRates = null,
-        IReadOnlyDictionary<string, decimal>? heldQuantities = null)
+        IReadOnlyDictionary<string, decimal>? heldQuantities = null,
+        IReadOnlyCollection<InvestmentTransaction>? existingTransactions = null)
     {
-        var vm = new TransactionEditorViewModel(
+        using var vm = new TransactionEditorViewModel(
             existing,
             knownTickers,
             fxRates,
             heldQuantities,
             _marketDataService,
             _fxRateService,
-            _localization);
+            _localization,
+            existingTransactions);
         var dialog = new TransactionDialogWindow
         {
             DataContext = vm,
             Owner = ResolveOwner()
         };
 
-        vm.RequestClose += confirmed => dialog.DialogResult = confirmed;
+        vm.RequestClose += confirmed => ApplyDialogResult(dialog, confirmed);
 
         bool? result = dialog.ShowDialog();
         return Task.FromResult(result == true ? vm.Result : null);
@@ -68,7 +71,7 @@ public sealed class WpfDialogService : IDialogService
             Owner = ResolveOwner()
         };
 
-        vm.RequestClose += confirmed => dialog.DialogResult = confirmed;
+        vm.RequestClose += confirmed => ApplyDialogResult(dialog, confirmed);
 
         bool? result = dialog.ShowDialog();
         if (result != true)
@@ -82,14 +85,14 @@ public sealed class WpfDialogService : IDialogService
 
     public Task<SavingsGoal?> ShowSavingsGoalDialogAsync(SavingsGoal? existing = null)
     {
-        var vm = new SavingsGoalEditorViewModel(existing, _localization, currency: _currency);
+        using var vm = new SavingsGoalEditorViewModel(existing, _localization, currency: _currency);
         var dialog = new SavingsGoalDialogWindow
         {
             DataContext = vm,
             Owner = ResolveOwner()
         };
 
-        vm.RequestClose += confirmed => dialog.DialogResult = confirmed;
+        vm.RequestClose += confirmed => ApplyDialogResult(dialog, confirmed);
 
         bool? result = dialog.ShowDialog();
         return Task.FromResult(result == true ? vm.Result : null);
@@ -100,14 +103,14 @@ public sealed class WpfDialogService : IDialogService
         IReadOnlyList<SavingsTransferTargetOption> targetOptions,
         int? preselectedGoalId = null)
     {
-        var vm = new SavingsTransferViewModel(initialType, targetOptions, preselectedGoalId, _localization, currency: _currency);
+        using var vm = new SavingsTransferViewModel(initialType, targetOptions, preselectedGoalId, _localization, currency: _currency);
         var dialog = new SavingsTransferDialogWindow
         {
             DataContext = vm,
             Owner = ResolveOwner()
         };
 
-        vm.RequestClose += confirmed => dialog.DialogResult = confirmed;
+        vm.RequestClose += confirmed => ApplyDialogResult(dialog, confirmed);
 
         bool? result = dialog.ShowDialog();
         return Task.FromResult(result == true ? vm.Result : null);
@@ -115,7 +118,8 @@ public sealed class WpfDialogService : IDialogService
 
     public bool Confirm(string title, string message)
     {
-        var dialog = new ConfirmDialogWindow(title, message)
+        var vm = new ConfirmDialogViewModel(title, message);
+        var dialog = new ConfirmDialogWindow(vm)
         {
             Owner = ResolveOwner()
         };
@@ -138,6 +142,24 @@ public sealed class WpfDialogService : IDialogService
         };
 
         return dialog.ShowDialog() == true;
+    }
+
+    private static void ApplyDialogResult(Window dialog, bool confirmed)
+    {
+        if (!ComponentDispatcher.IsThreadModal)
+        {
+            dialog.Close();
+            return;
+        }
+
+        try
+        {
+            dialog.DialogResult = confirmed;
+        }
+        catch (InvalidOperationException)
+        {
+            dialog.Close();
+        }
     }
 
     private static Window? ResolveOwner()

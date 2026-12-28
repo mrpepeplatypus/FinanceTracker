@@ -31,7 +31,8 @@ public sealed class InvestmentsWindowTests
             InvestmentTransaction? existing = null,
             IReadOnlyCollection<string>? knownTickers = null,
             IReadOnlyDictionary<string, decimal>? fxRates = null,
-            IReadOnlyDictionary<string, decimal>? heldQuantities = null)
+            IReadOnlyDictionary<string, decimal>? heldQuantities = null,
+            IReadOnlyCollection<InvestmentTransaction>? existingTransactions = null)
         {
             LastEditedInput = existing;
             LastKnownTickers = knownTickers;
@@ -635,7 +636,6 @@ public sealed class InvestmentsWindowTests
     {
         var vm = new TransactionEditorViewModel();
 
-        // Missing ticker for Buy
         vm.Type = InvestmentTxType.Buy;
         vm.Ticker = "  ";
         vm.UnitPriceText = "100";
@@ -643,35 +643,30 @@ public sealed class InvestmentsWindowTests
         Assert.Null(vm.Result);
         Assert.True(vm.HasError);
 
-        // Non-positive quantity for Buy
         vm.Ticker = "AAPL";
         vm.QuantityText = "0";
         vm.SaveCommand.Execute(null);
         Assert.Null(vm.Result);
         Assert.True(vm.HasError);
 
-        // Negative price for Buy
         vm.QuantityText = "1";
         vm.UnitPriceText = "-5";
         vm.SaveCommand.Execute(null);
         Assert.Null(vm.Result);
         Assert.True(vm.HasError);
 
-        // Zero amount rejected for Deposit
         vm.Type = InvestmentTxType.Deposit;
         vm.UnitPriceText = "0";
         vm.SaveCommand.Execute(null);
         Assert.Null(vm.Result);
         Assert.True(vm.HasError);
 
-        // Negative fee rejected
         vm.UnitPriceText = "100";
         vm.FeeText = "-1";
         vm.SaveCommand.Execute(null);
         Assert.Null(vm.Result);
         Assert.True(vm.HasError);
 
-        // Negative tax rejected on Sell
         vm.Type = InvestmentTxType.Sell;
         vm.Ticker = "AAPL";
         vm.QuantityText = "1";
@@ -681,7 +676,6 @@ public sealed class InvestmentsWindowTests
         Assert.Null(vm.Result);
         Assert.True(vm.HasError);
 
-        // Non-positive FX rate rejected for foreign currency
         vm.TaxText = "0";
         vm.Currency = "USD";
         vm.ExchangeRateText = "0";
@@ -689,7 +683,6 @@ public sealed class InvestmentsWindowTests
         Assert.Null(vm.Result);
         Assert.True(vm.HasError);
 
-        // Valid foreign-currency Sell succeeds (when heldQuantities not supplied)
         vm.ExchangeRateText = "4.05";
         vm.Notes = "  partial profit  ";
         bool? dialogResult = null;
@@ -779,29 +772,24 @@ public sealed class InvestmentsWindowTests
 
         var vm = new TransactionEditorViewModel(marketDataService: marketService, fxRateService: fxService);
 
-        // Empty ticker
         await vm.FetchQuoteCommand.ExecuteAsync(null);
         Assert.True(vm.HasError);
 
-        // Missing ticker quote
         vm.Ticker = "UNKNOWN";
         await vm.FetchQuoteCommand.ExecuteAsync(null);
         Assert.True(vm.HasError);
         Assert.Contains("UNKNOWN", vm.ErrorMessage);
 
-        // Yahoo unreachable
         vm.Ticker = "ERR";
         await vm.FetchQuoteCommand.ExecuteAsync(null);
         Assert.True(vm.HasError);
         Assert.Contains("Yahoo", vm.ErrorMessage);
 
-        // NBP not found
         vm.Currency = "EUR";
         await vm.FetchFxRateCommand.ExecuteAsync(null);
         Assert.True(vm.HasError);
         Assert.Contains("EUR", vm.ErrorMessage);
 
-        // NBP unreachable
         vm.Currency = "USD";
         await vm.FetchFxRateCommand.ExecuteAsync(null);
         Assert.True(vm.HasError);
@@ -860,7 +848,6 @@ public sealed class InvestmentsWindowTests
         await vm.AddTransactionCommand.ExecuteAsync(null);
         Assert.Equal(600m, vm.HoldingsMarketValuePln);
 
-        // Edit transaction: increase quantity to 20
         var added = Assert.Single(vm.LedgerTransactions);
         dialog.NextTransaction = new InvestmentTransaction
         {
@@ -879,12 +866,10 @@ public sealed class InvestmentsWindowTests
         Assert.Equal(1300m, vm.HoldingsMarketValuePln);
         Assert.Equal(20m, Assert.Single(vm.Holdings).Quantity);
 
-        // Delete cancelled -> transaction remains
         dialog.NextConfirmResult = false;
         await vm.DeleteTransactionCommand.ExecuteAsync(vm.LedgerTransactions[0]);
         Assert.Single(vm.LedgerTransactions);
 
-        // Delete confirmed -> portfolio becomes empty
         dialog.NextConfirmResult = true;
         await vm.DeleteTransactionCommand.ExecuteAsync(vm.LedgerTransactions[0]);
         Assert.Empty(vm.LedgerTransactions);
@@ -946,7 +931,6 @@ public sealed class InvestmentsWindowTests
         var vm = new InvestmentsViewModel(repo, new PortfolioCalculator(), new StubDialogService());
         await vm.LoadAsync();
 
-        // Tab switching
         Assert.True(vm.IsHoldingsTabSelected);
         Assert.False(vm.IsLedgerTabSelected);
         vm.SelectLedgerTabCommand.Execute(null);
@@ -955,27 +939,22 @@ public sealed class InvestmentsWindowTests
         vm.SelectHoldingsTabCommand.Execute(null);
         Assert.True(vm.IsHoldingsTabSelected);
 
-        // All 4 transactions ordered newest first
         Assert.Equal(4, vm.LedgerTransactions.Count);
         Assert.Equal(new DateOnly(2026, 2, 1), vm.LedgerTransactions[0].Date);
 
-        // Filter by type
         vm.SelectedLedgerFilter = "Buy";
         Assert.Equal(2, vm.LedgerTransactions.Count);
         Assert.All(vm.LedgerTransactions, tx => Assert.Equal(InvestmentTxType.Buy, tx.Type));
 
-        // Combine with search by currency
         vm.LedgerSearchQuery = "eur";
         var eurBuy = Assert.Single(vm.LedgerTransactions);
         Assert.Equal("SPYL.DE", eurBuy.Ticker);
 
-        // Search by notes across All
         vm.SelectedLedgerFilter = "All";
         vm.LedgerSearchQuery = "annual";
         var divTx = Assert.Single(vm.LedgerTransactions);
         Assert.Equal(InvestmentTxType.Dividend, divTx.Type);
 
-        // Non-matching search
         vm.LedgerSearchQuery = "nonexistent";
         Assert.Empty(vm.LedgerTransactions);
         Assert.False(vm.HasTransactions);
@@ -1450,5 +1429,125 @@ public sealed class InvestmentsWindowTests
         var nbp = new NbpFxRateService(new HttpClient(htmlHandler));
         await Assert.ThrowsAsync<HttpRequestException>(() => nbp.GetLatestRatesToPlnAsync());
         await Assert.ThrowsAsync<HttpRequestException>(() => nbp.GetRateToPlnAsync("EUR", new DateOnly(2025, 6, 15)));
+    }
+
+    [Fact]
+    public void TransactionEditorViewModel_ChronologicalValidation_RejectsBackdatedOversellAndInvalidBuyEdit()
+    {
+        var buyTx = new InvestmentTransaction
+        {
+            Id = 1,
+            Date = new DateOnly(2026, 6, 1),
+            Type = InvestmentTxType.Buy,
+            Ticker = "AAPL",
+            AssetClass = AssetClass.Stock,
+            Quantity = 10m,
+            UnitPrice = 200m,
+            Currency = "PLN",
+            ExchangeRateToPln = 1m
+        };
+        var sellTx = new InvestmentTransaction
+        {
+            Id = 2,
+            Date = new DateOnly(2026, 9, 1),
+            Type = InvestmentTxType.Sell,
+            Ticker = "AAPL",
+            AssetClass = AssetClass.Stock,
+            Quantity = 7m,
+            UnitPrice = 220m,
+            Currency = "PLN",
+            ExchangeRateToPln = 1m
+        };
+
+        var ledger = new[] { buyTx, sellTx };
+        var held = new Dictionary<string, decimal> { ["AAPL"] = 3m };
+
+        var backdatedSellVm = new TransactionEditorViewModel(
+            existing: null,
+            knownTickers: new[] { "AAPL" },
+            fxRates: null,
+            heldQuantities: held,
+            existingTransactions: ledger);
+
+        backdatedSellVm.Type = InvestmentTxType.Sell;
+        backdatedSellVm.Ticker = "AAPL";
+        backdatedSellVm.Date = new DateTime(2026, 1, 15);
+        backdatedSellVm.QuantityText = "2";
+        backdatedSellVm.UnitPriceText = "190";
+        backdatedSellVm.SaveCommand.Execute(null);
+        Assert.Null(backdatedSellVm.Result);
+        Assert.True(backdatedSellVm.HasError);
+
+        backdatedSellVm.Date = new DateTime(2026, 7, 15);
+        backdatedSellVm.QuantityText = "4";
+        backdatedSellVm.SaveCommand.Execute(null);
+        Assert.Null(backdatedSellVm.Result);
+        Assert.True(backdatedSellVm.HasError);
+
+        backdatedSellVm.QuantityText = "3";
+        backdatedSellVm.SaveCommand.Execute(null);
+        Assert.NotNull(backdatedSellVm.Result);
+
+        var editBuyVm = new TransactionEditorViewModel(
+            existing: buyTx,
+            knownTickers: new[] { "AAPL" },
+            fxRates: null,
+            heldQuantities: held,
+            existingTransactions: ledger);
+
+        editBuyVm.QuantityText = "5";
+        editBuyVm.SaveCommand.Execute(null);
+        Assert.Null(editBuyVm.Result);
+        Assert.True(editBuyVm.HasError);
+
+        editBuyVm.QuantityText = "10";
+        editBuyVm.Date = new DateTime(2026, 10, 1);
+        editBuyVm.SaveCommand.Execute(null);
+        Assert.Null(editBuyVm.Result);
+        Assert.True(editBuyVm.HasError);
+
+        editBuyVm.Date = new DateTime(2026, 6, 1);
+        editBuyVm.QuantityText = "8";
+        editBuyVm.SaveCommand.Execute(null);
+        Assert.NotNull(editBuyVm.Result);
+        Assert.Equal(8m, editBuyVm.Result.Quantity);
+    }
+
+    [Fact]
+    public async Task SqliteInvestmentRepository_BatchUpserts_PersistAllPricesAndFxRatesInSingleCall()
+    {
+        var (conn, repo) = await CreateInMemoryRepoAsync();
+        await using var _ = conn;
+
+        await repo.UpsertFxRatesAsync(new[]
+        {
+            new FxRateEntry { Currency = "eur", RateToPln = 4.25m },
+            new FxRateEntry { Currency = "usd", RateToPln = 3.95m }
+        });
+        await repo.UpsertFxRatesAsync(new[]
+        {
+            new FxRateEntry { Currency = "EUR", RateToPln = 4.30m },
+            new FxRateEntry { Currency = "CHF", RateToPln = 4.55m }
+        });
+
+        var fx = await repo.GetAllFxRatesAsync();
+        Assert.Equal(4.30m, fx["EUR"]);
+        Assert.Equal(3.95m, fx["USD"]);
+        Assert.Equal(4.55m, fx["CHF"]);
+
+        await repo.UpsertMarketPricesAsync(new[]
+        {
+            new MarketPriceEntry { Ticker = "spyl.de", Price = 13.5m, Currency = "eur", IsManualOverride = false },
+            new MarketPriceEntry { Ticker = "aapl", Price = 220m, Currency = "usd", IsManualOverride = false }
+        });
+        await repo.UpsertMarketPricesAsync(new[]
+        {
+            new MarketPriceEntry { Ticker = "SPYL.DE", Price = 14.0m, Currency = "EUR", IsManualOverride = true }
+        });
+
+        var prices = await repo.GetAllMarketPricesAsync();
+        Assert.Equal(14.0m, prices["SPYL.DE"].Price);
+        Assert.True(prices["SPYL.DE"].IsManualOverride);
+        Assert.Equal(220m, prices["AAPL"].Price);
     }
 }

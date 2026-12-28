@@ -175,7 +175,9 @@
                         </TextBox>
 
                         <Popup x:Name="PART_Popup"
+                               Grid.ColumnSpan="2"
                                Placement="Bottom"
+                               PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
                                VerticalOffset="4"
                                IsOpen="{TemplateBinding IsDropDownOpen}"
                                AllowsTransparency="True"
@@ -525,6 +527,11 @@
                         </Trigger>
                         <Trigger Property="IsDropDownOpen" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush" Value="#4CAF50"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Background" Value="#1D1D1D"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#2C2C2C"/>
+                            <Setter Property="Foreground" Value="#707070"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

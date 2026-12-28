@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using FinanceTracker.ViewModel;
 
@@ -13,7 +14,7 @@ public partial class DelayedConfirmDialogWindow : Window
         InitializeComponent();
         DataContext = viewModel;
 
-        viewModel.RequestClose += confirmed => DialogResult = confirmed;
+        viewModel.RequestClose += ApplyCloseResult;
 
         _timer = new DispatcherTimer
         {
@@ -37,6 +38,24 @@ public partial class DelayedConfirmDialogWindow : Window
         };
 
         Closed += (_, _) => _timer.Stop();
+    }
+
+    private void ApplyCloseResult(bool confirmed)
+    {
+        if (!ComponentDispatcher.IsThreadModal)
+        {
+            Close();
+            return;
+        }
+
+        try
+        {
+            DialogResult = confirmed;
+        }
+        catch (InvalidOperationException)
+        {
+            Close();
+        }
     }
 }
 
