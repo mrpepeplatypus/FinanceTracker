@@ -13,6 +13,9 @@ public partial class CashFlowEntryModel : ObservableObject
     private decimal _value;
 
     [ObservableProperty]
+    private decimal _sharePercent;
+
+    [ObservableProperty]
     private string _amountToAdd = string.Empty;
 
     [ObservableProperty]

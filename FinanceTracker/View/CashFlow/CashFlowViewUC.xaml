@@ -202,6 +202,7 @@
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="64"/>
                                             </Grid.ColumnDefinitions>
 
                                             <Border Grid.Column="0"
@@ -237,6 +238,15 @@
                                                        VerticalAlignment="Center"
                                                        FontSize="12"
                                                        Foreground="{StaticResource TextSecondaryBrush}"
+                                                       Margin="10,0,0,0"/>
+
+                                            <TextBlock Grid.Column="3"
+                                                       Text="{Binding SharePercent, StringFormat='{}{0:0.0%}'}"
+                                                       VerticalAlignment="Center"
+                                                       TextAlignment="Right"
+                                                       FontFamily="{StaticResource JetBrainsMonoSemiBold}"
+                                                       FontSize="12"
+                                                       Foreground="{Binding DataContext.ValueColorHex, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                        Margin="10,0,0,0"/>
                                         </Grid>
                                     </DataTemplate>

@@ -761,7 +761,13 @@ public abstract partial class CashFlowViewModel : ObservableObject
 
     private void RebuildSummaryAndChart()
     {
-        TotalAmount = Items.Sum(i => i.Value);
+        decimal total = Items.Sum(i => i.Value);
+        TotalAmount = total;
+
+        foreach (var item in Items)
+        {
+            item.SharePercent = total > 0m && item.Value > 0m ? item.Value / total : 0m;
+        }
 
         var positiveItems = Items.Where(i => i.Value > 0m).ToList();
         HasChartData = positiveItems.Count > 0;

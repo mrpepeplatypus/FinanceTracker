@@ -649,6 +649,40 @@ public sealed class ViewModelTests
     }
 
     [Fact]
+    public async Task CashFlowViewModel_SharePercent_UpdatesOnAddUndoRemoveAndZeroTotal()
+    {
+        await using var conn = new SqliteConnection("Data Source=:memory:");
+        await conn.OpenAsync();
+        var options = new DbContextOptionsBuilder<InvestmentsDbContext>()
+            .UseSqlite(conn)
+            .Options;
+
+        var repo = new SqliteCashFlowRepository(() => new InvestmentsDbContext(options));
+        var dialog = new StubDialogService { NextConfirmResult = true };
+        var spendingsVm = new SpendingsListVM(repo, dialog);
+
+        await spendingsVm.EnsureLoadedAsync();
+        Assert.All(spendingsVm.Items, item => Assert.Equal(0m, item.SharePercent));
+
+        spendingsVm.Items[0].AmountToAdd = "750";
+        await spendingsVm.AddValueCommand.ExecuteAsync(spendingsVm.Items[0]);
+        Assert.Equal(1m, spendingsVm.Items[0].SharePercent);
+        Assert.Equal(0m, spendingsVm.Items[1].SharePercent);
+
+        spendingsVm.Items[1].AmountToAdd = "250";
+        await spendingsVm.AddValueCommand.ExecuteAsync(spendingsVm.Items[1]);
+        Assert.Equal(0.75m, spendingsVm.Items[0].SharePercent);
+        Assert.Equal(0.25m, spendingsVm.Items[1].SharePercent);
+
+        await spendingsVm.UndoCommand.ExecuteAsync(spendingsVm.Items[1]);
+        Assert.Equal(1m, spendingsVm.Items[0].SharePercent);
+        Assert.Equal(0m, spendingsVm.Items[1].SharePercent);
+
+        await spendingsVm.RemoveCommand.ExecuteAsync(spendingsVm.Items[0]);
+        Assert.Equal(0m, spendingsVm.Items[0].SharePercent);
+    }
+
+    [Fact]
     public void ConfirmDialogViewModel_RaisesRequestCloseForConfirmAndCancel()
     {
         var vm = new ConfirmDialogViewModel("Delete", "Confirm delete?");

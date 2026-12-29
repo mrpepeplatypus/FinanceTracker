@@ -600,6 +600,73 @@ public sealed class SpendingSuggestionsTests
         });
     }
 
+    [Fact]
+    public void CashFlowView_ChartLegend_DisplaysSharePercentagesForIncomesAndSpendings()
+    {
+        RunOnStaThread(() =>
+        {
+            var originalLoc = LocalizationService.Current;
+            var localization = new LocalizationService();
+            LocalizationService.SetCurrent(localization);
+
+            try
+            {
+                if (Application.Current is null)
+                {
+                    var app = new App();
+                    app.InitializeComponent();
+                }
+
+                using var conn = new SqliteConnection("Data Source=:memory:");
+                conn.Open();
+                var dbOptions = new DbContextOptionsBuilder<InvestmentsDbContext>()
+                    .UseSqlite(conn)
+                    .Options;
+
+                var repo = new SqliteCashFlowRepository(() => new InvestmentsDbContext(dbOptions));
+                var dialog = new StubDialogService();
+
+                var incomesVm = new IncomeListVM(repo, dialog, localization);
+                incomesVm.EnsureLoadedAsync().GetAwaiter().GetResult();
+                incomesVm.Items[0].AmountToAdd = "1500";
+                incomesVm.AddValueCommand.ExecuteAsync(incomesVm.Items[0]).GetAwaiter().GetResult();
+                incomesVm.Items[1].AmountToAdd = "500";
+                incomesVm.AddValueCommand.ExecuteAsync(incomesVm.Items[1]).GetAwaiter().GetResult();
+
+                var incomesView = new CashFlowViewUC { DataContext = incomesVm };
+                incomesView.Measure(new Size(960, 640));
+                incomesView.Arrange(new Rect(0, 0, 960, 640));
+                incomesView.UpdateLayout();
+
+                var incomeTexts = FindVisualChildren<TextBlock>(incomesView).Select(tb => tb.Text).ToList();
+                Assert.Contains("75.0%", incomeTexts);
+                Assert.Contains("25.0%", incomeTexts);
+
+                var spendingsVm = new SpendingsListVM(repo, dialog, localization);
+                spendingsVm.EnsureLoadedAsync().GetAwaiter().GetResult();
+                spendingsVm.AddCategoryCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+                spendingsVm.AddCategoryCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+                spendingsVm.Items[0].AmountToAdd = "600";
+                spendingsVm.AddValueCommand.ExecuteAsync(spendingsVm.Items[0]).GetAwaiter().GetResult();
+                spendingsVm.Items[1].AmountToAdd = "400";
+                spendingsVm.AddValueCommand.ExecuteAsync(spendingsVm.Items[1]).GetAwaiter().GetResult();
+
+                var spendingsView = new CashFlowViewUC { DataContext = spendingsVm };
+                spendingsView.Measure(new Size(960, 640));
+                spendingsView.Arrange(new Rect(0, 0, 960, 640));
+                spendingsView.UpdateLayout();
+
+                var spendingTexts = FindVisualChildren<TextBlock>(spendingsView).Select(tb => tb.Text).ToList();
+                Assert.Contains("60.0%", spendingTexts);
+                Assert.Contains("40.0%", spendingTexts);
+            }
+            finally
+            {
+                LocalizationService.SetCurrent(originalLoc);
+            }
+        });
+    }
+
     private static void RunOnStaThread(Action action)
     {
         Exception? exception = null;
