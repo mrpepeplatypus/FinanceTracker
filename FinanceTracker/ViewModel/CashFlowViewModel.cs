@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -35,6 +37,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
     private readonly IDialogService _dialogService;
     private readonly ILocalizationService _localization;
     private readonly ICurrencyService _currency;
+    private readonly ICategorySuggestionCatalog? _categoryCatalog;
     private readonly CashFlowKind _kind;
     private readonly string _headerTitleKey;
     private readonly string _totalLabelKey;
@@ -43,12 +46,25 @@ public abstract partial class CashFlowViewModel : ObservableObject
     private readonly string[] _seedCategoryNameKeys;
 
     private readonly SemaphoreSlim _operationLock = new(1, 1);
+    private readonly List<CashFlowEntryModel> _trackedItems = new();
     private DateTime _selectedMonth;
     private bool _hasLoadedOnce;
     private bool _hasPreviousMonthItems;
+    private string _activeSuggestionQuery = string.Empty;
     private List<(string Name, decimal Value, DateTime? LastEdited, string ColorHex)> _lastPersistedSnapshot = new();
 
     public ObservableCollection<CashFlowEntryModel> Items { get; } = new();
+    public ObservableCollection<CategorySuggestion> FilteredSuggestions { get; } = new();
+    public bool HasCategorySuggestions => _categoryCatalog is not null;
+
+    [ObservableProperty]
+    private CashFlowEntryModel? _activeSuggestionEntry;
+
+    [ObservableProperty]
+    private CategorySuggestion? _selectedSuggestion;
+
+    [ObservableProperty]
+    private bool _isSuggestionsOpen;
 
     public string HeaderTitle => _localization.GetString(_headerTitleKey);
     public string TotalLabel => _localization.GetString(_totalLabelKey);
@@ -95,12 +111,14 @@ public abstract partial class CashFlowViewModel : ObservableObject
         string defaultCategoryNameKey,
         string[] seedCategoryNameKeys,
         ILocalizationService? localization = null,
-        ICurrencyService? currency = null)
+        ICurrencyService? currency = null,
+        ICategorySuggestionCatalog? categoryCatalog = null)
     {
         _repository = repository;
         _dialogService = dialogService;
         _localization = localization ?? LocalizationService.Current;
         _currency = currency ?? CurrencyService.Current;
+        _categoryCatalog = categoryCatalog;
         _kind = kind;
         _headerTitleKey = headerTitleKey;
         _totalLabelKey = totalLabelKey;
@@ -113,6 +131,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
         var today = DateTime.Today;
         _selectedMonth = new DateTime(today.Year, today.Month, 1);
 
+        Items.CollectionChanged += OnItemsCollectionChanged;
         _localization.LanguageChanged += OnLanguageChanged;
         _currency.CurrencyChanged += OnCurrencyChanged;
     }
@@ -124,6 +143,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
         OnPropertyChanged(nameof(ValueToolTip));
         OnPropertyChanged(nameof(DefaultCategoryName));
         OnPropertyChanged(nameof(SelectedMonthDisplay));
+        RefreshActiveSuggestions();
         RebuildSummaryAndChart();
     }
 
@@ -134,6 +154,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
 
     public void ClearInMemoryData()
     {
+        CloseSuggestions();
         Items.Clear();
         _lastPersistedSnapshot.Clear();
         _hasLoadedOnce = true;
@@ -210,6 +231,7 @@ public abstract partial class CashFlowViewModel : ObservableObject
             }
 
             Items.Clear();
+            CloseSuggestions();
             foreach (var item in loadedItems)
             {
                 Items.Add(item);
@@ -394,6 +416,11 @@ public abstract partial class CashFlowViewModel : ObservableObject
             return;
         }
 
+        if (ReferenceEquals(ActiveSuggestionEntry, item))
+        {
+            CloseSuggestions();
+        }
+
         RebuildSummaryAndChart();
         UpdateCanImportPreviousMonth();
         await SafePersistAsync();
@@ -409,6 +436,194 @@ public abstract partial class CashFlowViewModel : ObservableObject
 
         RebuildSummaryAndChart();
         await SafePersistAsync();
+    }
+
+    [RelayCommand]
+    private void UpdateCategorySuggestions(CategorySuggestionQuery? query)
+    {
+        if (_categoryCatalog is null || query?.Entry is null)
+        {
+            CloseSuggestions();
+            return;
+        }
+
+        _activeSuggestionQuery = query.Text ?? string.Empty;
+        query.Entry.IconKey = _categoryCatalog.ResolveIconKey(_activeSuggestionQuery);
+
+        var matches = _categoryCatalog.Search(_activeSuggestionQuery, _localization);
+        ReplaceFilteredSuggestions(matches);
+
+        if (FilteredSuggestions.Count == 0)
+        {
+            IsSuggestionsOpen = false;
+            ActiveSuggestionEntry = null;
+            SelectedSuggestion = null;
+            return;
+        }
+
+        ActiveSuggestionEntry = query.Entry;
+        SelectedSuggestion = null;
+        IsSuggestionsOpen = true;
+    }
+
+    [RelayCommand]
+    private void MoveSuggestionSelection(CategorySuggestionNavigation? navigation)
+    {
+        if (_categoryCatalog is null || navigation?.Entry is null || navigation.Delta == 0)
+        {
+            return;
+        }
+
+        if (!IsSuggestionsOpen || !ReferenceEquals(ActiveSuggestionEntry, navigation.Entry))
+        {
+            if (navigation.Delta < 0)
+            {
+                return;
+            }
+
+            _activeSuggestionQuery = navigation.Text ?? string.Empty;
+            var matches = string.IsNullOrWhiteSpace(_activeSuggestionQuery)
+                ? _categoryCatalog.GetAll(_localization)
+                : _categoryCatalog.Search(_activeSuggestionQuery, _localization);
+
+            ReplaceFilteredSuggestions(matches);
+            if (FilteredSuggestions.Count == 0)
+            {
+                return;
+            }
+
+            ActiveSuggestionEntry = navigation.Entry;
+            SelectedSuggestion = FilteredSuggestions[0];
+            IsSuggestionsOpen = true;
+            return;
+        }
+
+        if (FilteredSuggestions.Count == 0)
+        {
+            return;
+        }
+
+        int currentIndex = SelectedSuggestion is null ? -1 : FilteredSuggestions.IndexOf(SelectedSuggestion);
+        int nextIndex = currentIndex < 0
+            ? (navigation.Delta > 0 ? 0 : FilteredSuggestions.Count - 1)
+            : (currentIndex + navigation.Delta + FilteredSuggestions.Count) % FilteredSuggestions.Count;
+
+        SelectedSuggestion = FilteredSuggestions[nextIndex];
+    }
+
+    [RelayCommand]
+    private async Task SelectCategorySuggestionAsync(CategorySuggestionSelection? selection)
+    {
+        if (selection?.Suggestion is null)
+        {
+            CloseSuggestions();
+            return;
+        }
+
+        var targetEntry = selection.Entry ?? ActiveSuggestionEntry;
+        if (targetEntry is null)
+        {
+            CloseSuggestions();
+            return;
+        }
+
+        targetEntry.Name = selection.Suggestion.Name;
+        targetEntry.IconKey = selection.Suggestion.IconKey;
+        CloseSuggestions();
+        await CommitChangesAsync();
+    }
+
+    [RelayCommand]
+    private void CloseSuggestions()
+    {
+        _activeSuggestionQuery = string.Empty;
+        IsSuggestionsOpen = false;
+        ActiveSuggestionEntry = null;
+        SelectedSuggestion = null;
+        if (FilteredSuggestions.Count > 0)
+        {
+            FilteredSuggestions.Clear();
+        }
+    }
+
+    private void RefreshActiveSuggestions()
+    {
+        if (_categoryCatalog is null || !IsSuggestionsOpen || ActiveSuggestionEntry is null)
+        {
+            return;
+        }
+
+        var matches = string.IsNullOrWhiteSpace(_activeSuggestionQuery)
+            ? _categoryCatalog.GetAll(_localization)
+            : _categoryCatalog.Search(_activeSuggestionQuery, _localization);
+
+        ReplaceFilteredSuggestions(matches);
+        SelectedSuggestion = null;
+        if (FilteredSuggestions.Count == 0)
+        {
+            IsSuggestionsOpen = false;
+            ActiveSuggestionEntry = null;
+        }
+    }
+
+    private void ReplaceFilteredSuggestions(IReadOnlyList<CategorySuggestion> matches)
+    {
+        FilteredSuggestions.Clear();
+        foreach (var match in matches)
+        {
+            FilteredSuggestions.Add(match);
+        }
+    }
+
+    private void OnItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            foreach (var tracked in _trackedItems)
+            {
+                tracked.PropertyChanged -= OnEntryPropertyChanged;
+            }
+
+            _trackedItems.Clear();
+            foreach (var item in Items)
+            {
+                TrackEntry(item);
+            }
+
+            return;
+        }
+
+        if (e.OldItems is not null)
+        {
+            foreach (CashFlowEntryModel oldItem in e.OldItems)
+            {
+                oldItem.PropertyChanged -= OnEntryPropertyChanged;
+                _trackedItems.Remove(oldItem);
+            }
+        }
+
+        if (e.NewItems is not null)
+        {
+            foreach (CashFlowEntryModel newItem in e.NewItems)
+            {
+                TrackEntry(newItem);
+            }
+        }
+    }
+
+    private void TrackEntry(CashFlowEntryModel entry)
+    {
+        entry.PropertyChanged += OnEntryPropertyChanged;
+        _trackedItems.Add(entry);
+        entry.IconKey = _categoryCatalog?.ResolveIconKey(entry.Name);
+    }
+
+    private void OnEntryPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(CashFlowEntryModel.Name) && sender is CashFlowEntryModel entry)
+        {
+            entry.IconKey = _categoryCatalog?.ResolveIconKey(entry.Name);
+        }
     }
 
     private async Task ChangeMonthAsync(int monthOffset)

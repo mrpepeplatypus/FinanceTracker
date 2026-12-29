@@ -12,7 +12,8 @@ public sealed class SpendingsListVM : CashFlowViewModel
         ICashFlowRepository repository,
         IDialogService dialogService,
         ILocalizationService? localization = null,
-        ICurrencyService? currency = null)
+        ICurrencyService? currency = null,
+        ISpendingCategoryCatalog? categoryCatalog = null)
         : base(
             repository,
             dialogService,
@@ -25,7 +26,8 @@ public sealed class SpendingsListVM : CashFlowViewModel
             defaultCategoryNameKey: LocalizationKeys.SpendingsDefaultCategory,
             seedCategoryNameKeys: new[] { LocalizationKeys.SpendingsSeedRent, LocalizationKeys.SpendingsSeedGroceries },
             localization: localization,
-            currency: currency)
+            currency: currency,
+            categoryCatalog: categoryCatalog ?? SpendingCategoryCatalog.Default)
     {
     }
 }

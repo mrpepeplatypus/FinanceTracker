@@ -27,6 +27,9 @@
 
   <ItemGroup>
     <Resource Include="AppIcon.ico" />
+    <Resource Include="..\Icons\*.svg"
+              Exclude="..\Icons\AppIcon.svg;..\Icons\savingsicon.svg"
+              Link="Icons\%(Filename)%(Extension)" />
     <Resource Include="Fonts\JetBrainsMono-Bold.ttf">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </Resource>

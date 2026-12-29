@@ -12,7 +12,8 @@ public sealed class IncomeListVM : CashFlowViewModel
         ICashFlowRepository repository,
         IDialogService dialogService,
         ILocalizationService? localization = null,
-        ICurrencyService? currency = null)
+        ICurrencyService? currency = null,
+        IIncomeCategoryCatalog? categoryCatalog = null)
         : base(
             repository,
             dialogService,
@@ -25,7 +26,8 @@ public sealed class IncomeListVM : CashFlowViewModel
             defaultCategoryNameKey: LocalizationKeys.IncomesDefaultCategory,
             seedCategoryNameKeys: new[] { LocalizationKeys.IncomesSeedJob, LocalizationKeys.IncomesSeedFreelancing },
             localization: localization,
-            currency: currency)
+            currency: currency,
+            categoryCatalog: categoryCatalog ?? IncomeCategoryCatalog.Default)
     {
     }
 }

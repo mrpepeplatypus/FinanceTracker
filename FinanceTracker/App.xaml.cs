@@ -87,6 +87,8 @@ public partial class App : Application
         services.AddSingleton<IPortfolioCalculator, PortfolioCalculator>();
         services.AddSingleton<ISavingsCalculator, SavingsCalculator>();
         services.AddSingleton<IOverviewAnalyticsService, OverviewAnalyticsService>();
+        services.AddSingleton<ISpendingCategoryCatalog>(SpendingCategoryCatalog.Default);
+        services.AddSingleton<IIncomeCategoryCatalog>(IncomeCategoryCatalog.Default);
         services.AddSingleton<IDialogService, WpfDialogService>();
 
         services.AddSingleton<DashboardViewModel>();

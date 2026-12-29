@@ -21,6 +21,9 @@ public partial class CashFlowEntryModel : ObservableObject
     [ObservableProperty]
     private string _colorHex = "#2ECC71";
 
+    [ObservableProperty]
+    private string? _iconKey;
+
     public bool CanUndo => _history.Count > 0;
 
     public CashFlowEntryModel()
