@@ -4,6 +4,8 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
+using LiveChartsCore.Measure;
+using LiveChartsCore.SkiaSharpView.WPF;
 
 namespace FinanceTracker.View.Behaviors;
 
@@ -115,6 +117,13 @@ public static class SmoothScrollBehavior
 
         if (HasNestedScrollableRegion(e.OriginalSource as DependencyObject, scrollViewer, e.Delta))
         {
+            if (state.IsAnimating)
+            {
+                state.Stop();
+                state.CurrentOffset = scrollViewer.VerticalOffset;
+                state.TargetOffset = scrollViewer.VerticalOffset;
+            }
+
             return;
         }
 
@@ -136,6 +145,13 @@ public static class SmoothScrollBehavior
         while (current is not null && !ReferenceEquals(current, outer))
         {
             if (current is ComboBox { IsDropDownOpen: true })
+            {
+                return true;
+            }
+
+            if ((current is CartesianChart { ZoomMode: not ZoomAndPanMode.None } ||
+                 PriceChartInteractionBehavior.GetIsEnabled(current)) &&
+                (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
             {
                 return true;
             }

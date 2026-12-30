@@ -86,6 +86,7 @@ public partial class App : Application
         services.AddSingleton<IFxRateService, NbpFxRateService>();
         services.AddSingleton<IPolishBondCalculator, PolishTreasuryBondCalculator>();
         services.AddSingleton<IPortfolioCalculator, PortfolioCalculator>();
+        services.AddSingleton<IAssetPriceChartService, AssetPriceChartService>();
         services.AddSingleton<ISavingsCalculator, SavingsCalculator>();
         services.AddSingleton<IOverviewAnalyticsService, OverviewAnalyticsService>();
         services.AddSingleton<ISpendingCategoryCatalog>(SpendingCategoryCatalog.Default);
