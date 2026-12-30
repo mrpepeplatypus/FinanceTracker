@@ -62,10 +62,12 @@ public partial class InvestmentsViewModel : ObservableObject
     private readonly IFxRateService? _fxRateService;
     private readonly ILocalizationService _localization;
     private readonly ICurrencyService _currency;
+    private readonly IPolishBondCalculator? _bondCalculator;
 
     private List<InvestmentTransaction> _allTransactions = new();
     private Dictionary<string, MarketPriceEntry> _marketPrices = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, decimal> _fxRates = new(StringComparer.OrdinalIgnoreCase) { ["PLN"] = 1m };
+    private Dictionary<string, PolishBondTermsEntry> _bondTerms = new(StringComparer.OrdinalIgnoreCase);
     private bool _hasLoadedOnce;
     private DateTime? _lastMarketRefreshUtc;
     private Func<string>? _statusFormatter;
@@ -159,7 +161,8 @@ public partial class InvestmentsViewModel : ObservableObject
     public bool IsGroupedByAssetClass => AllocationGrouping == AllocationGroupingMode.AssetClass;
     public bool IsGroupedByTicker => AllocationGrouping == AllocationGroupingMode.Ticker;
     public bool IsGroupedByCurrency => AllocationGrouping == AllocationGroupingMode.Currency;
-    public bool CanRefreshMarketData => _marketDataService is not null || _fxRateService is not null;
+    public bool CanRefreshMarketData =>
+        _marketDataService is not null || _fxRateService is not null || _bondCalculator is not null;
     public bool CanTriggerRefresh => CanRefreshMarketData && !IsRefreshingMarketData && !IsBusy;
     public string RefreshButtonLabel => _localization.GetString(
         IsRefreshingMarketData
@@ -173,7 +176,8 @@ public partial class InvestmentsViewModel : ObservableObject
         IMarketDataService? marketDataService = null,
         IFxRateService? fxRateService = null,
         ILocalizationService? localization = null,
-        ICurrencyService? currency = null)
+        ICurrencyService? currency = null,
+        IPolishBondCalculator? bondCalculator = null)
     {
         _repository = repository;
         _calculator = calculator;
@@ -182,6 +186,7 @@ public partial class InvestmentsViewModel : ObservableObject
         _fxRateService = fxRateService;
         _localization = localization ?? LocalizationService.Current;
         _currency = currency ?? CurrencyService.Current;
+        _bondCalculator = bondCalculator;
         _localization.LanguageChanged += OnLanguageChanged;
         _currency.CurrencyChanged += OnCurrencyChanged;
     }
@@ -233,6 +238,7 @@ public partial class InvestmentsViewModel : ObservableObject
         _allTransactions.Clear();
         _marketPrices.Clear();
         _fxRates = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase) { ["PLN"] = 1m };
+        _bondTerms.Clear();
         _lastMarketRefreshUtc = null;
         _hasLoadedOnce = true;
         _statusFormatter = null;
@@ -292,10 +298,11 @@ public partial class InvestmentsViewModel : ObservableObject
             int fetchedPrices = 0;
             int expectedAutoPrices = 0;
             int skippedManual = 0;
+            int accruedBonds = 0;
             var missingTickers = new List<string>();
             bool quoteNetworkFailed = false;
 
-            if (_marketDataService is not null && Holdings.Count > 0)
+            if (Holdings.Count > 0)
             {
                 var tickersToFetch = new List<string>();
                 foreach (string ticker in Holdings.Select(h => h.Ticker).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -306,12 +313,21 @@ public partial class InvestmentsViewModel : ObservableObject
                         continue;
                     }
 
-                    tickersToFetch.Add(ticker);
+                    if (IsPolishBondTicker(ticker))
+                    {
+                        accruedBonds++;
+                        continue;
+                    }
+
+                    if (_marketDataService is not null)
+                    {
+                        tickersToFetch.Add(ticker);
+                    }
                 }
 
                 expectedAutoPrices = tickersToFetch.Count;
 
-                if (tickersToFetch.Count > 0)
+                if (_marketDataService is not null && tickersToFetch.Count > 0)
                 {
                     using var throttle = new SemaphoreSlim(4);
                     var quoteTasks = tickersToFetch.Select(async ticker =>
@@ -334,6 +350,7 @@ public partial class InvestmentsViewModel : ObservableObject
 
                     var results = await Task.WhenAll(quoteTasks);
                     var batchPrices = new List<MarketPriceEntry>(results.Length);
+                    var batchHistory = new List<MarketPriceHistoryEntry>(results.Length);
                     var quoteCurrencies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                     foreach (var item in results)
@@ -367,6 +384,13 @@ public partial class InvestmentsViewModel : ObservableObject
                         };
 
                         batchPrices.Add(entry);
+                        batchHistory.Add(new MarketPriceHistoryEntry
+                        {
+                            Ticker = item.Ticker,
+                            PriceDate = DateOnly.FromDateTime(item.Quote.QuotedAtUtc),
+                            ClosePrice = item.Quote.Price,
+                            Currency = item.Quote.Currency
+                        });
                         _marketPrices[item.Ticker] = entry;
                         quoteCurrencies.Add(entry.Currency);
                         fetchedPrices++;
@@ -376,6 +400,7 @@ public partial class InvestmentsViewModel : ObservableObject
                     if (batchPrices.Count > 0)
                     {
                         await _repository.UpsertMarketPricesAsync(batchPrices);
+                        await _repository.UpsertMarketPriceHistoryAsync(batchHistory);
                     }
 
                     foreach (string quoteCurrency in quoteCurrencies)
@@ -385,7 +410,27 @@ public partial class InvestmentsViewModel : ObservableObject
                 }
             }
 
-            if (anySuccess)
+            if (_marketDataService is not null && _allTransactions.Count > 0)
+            {
+                var syncedHistory = await MarketPriceHistorySynchronizer.SyncMissingHistoryAsync(
+                    _repository,
+                    _marketDataService,
+                    _bondCalculator,
+                    _allTransactions,
+                    DateOnly.FromDateTime(DateTime.UtcNow));
+
+                foreach (string histCurrency in syncedHistory.Select(h => h.Currency).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    await EnsureQuoteCurrencyFxAsync(histCurrency, latestNbpRates);
+                }
+
+                if (syncedHistory.Count > 0)
+                {
+                    anySuccess = true;
+                }
+            }
+
+            if (anySuccess || accruedBonds > 0)
             {
                 _lastMarketRefreshUtc = DateTime.UtcNow;
                 RecalculatePortfolio();
@@ -397,6 +442,7 @@ public partial class InvestmentsViewModel : ObservableObject
                 fetchedPrices,
                 expectedAutoPrices,
                 skippedManual,
+                accruedBonds,
                 missingSnapshot,
                 fxUpdated,
                 quoteNetworkFailed,
@@ -435,6 +481,9 @@ public partial class InvestmentsViewModel : ObservableObject
             _fxRates = new Dictionary<string, decimal>(
                 await _repository.GetAllFxRatesAsync(),
                 StringComparer.OrdinalIgnoreCase);
+            _bondTerms = new Dictionary<string, PolishBondTermsEntry>(
+                await _repository.GetAllPolishBondTermsAsync(),
+                StringComparer.OrdinalIgnoreCase);
 
             _hasLoadedOnce = true;
             RecalculatePortfolio();
@@ -460,14 +509,15 @@ public partial class InvestmentsViewModel : ObservableObject
             return;
         }
 
-        var created = await _dialogService.ShowTransactionDialogAsync(
+        var outcome = await _dialogService.ShowInvestmentTransactionDialogAsync(
             null,
             GetKnownTickers(),
             _fxRates,
             GetHeldQuantities(),
-            _allTransactions);
+            _allTransactions,
+            _bondTerms);
 
-        if (created is null)
+        if (outcome is null)
         {
             return;
         }
@@ -475,13 +525,15 @@ public partial class InvestmentsViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var saved = await _repository.AddTransactionAsync(created);
+            var saved = await _repository.AddTransactionAsync(outcome.Transaction);
             _allTransactions.Add(saved);
             SortTransactionsInPlace();
+            await PersistBondTermsIfApplicableAsync(saved, outcome.BondTerms);
             await SeedFxRateIfMissingAsync(saved);
-            if (saved.Type == InvestmentTxType.Buy && !string.IsNullOrEmpty(saved.Ticker))
+            if (saved.Type == InvestmentTxType.Buy && !string.IsNullOrEmpty(saved.Ticker) && !IsPolishBondTicker(saved.Ticker))
             {
                 await TryFetchLiveQuoteForTickerAsync(saved.Ticker);
+                await SyncHistoricalPricesForTickerAsync(saved.Ticker);
             }
 
             await EnsureQuoteCurrencyFxAsync(saved.Currency, null);
@@ -520,17 +572,20 @@ public partial class InvestmentsViewModel : ObservableObject
             return;
         }
 
-        var updated = await _dialogService.ShowTransactionDialogAsync(
+        var outcome = await _dialogService.ShowInvestmentTransactionDialogAsync(
             target,
             GetKnownTickers(),
             _fxRates,
             GetHeldQuantities(),
-            _allTransactions);
+            _allTransactions,
+            _bondTerms);
 
-        if (updated is null)
+        if (outcome is null)
         {
             return;
         }
+
+        var updated = outcome.Transaction;
 
         IsBusy = true;
         try
@@ -543,12 +598,18 @@ public partial class InvestmentsViewModel : ObservableObject
                 SortTransactionsInPlace();
             }
 
+            await PersistBondTermsIfApplicableAsync(updated, outcome.BondTerms);
             await SeedFxRateIfMissingAsync(updated);
             if (updated.Type == InvestmentTxType.Buy &&
                 !string.IsNullOrEmpty(updated.Ticker) &&
-                !_marketPrices.ContainsKey(updated.Ticker))
+                !IsPolishBondTicker(updated.Ticker))
             {
-                await TryFetchLiveQuoteForTickerAsync(updated.Ticker);
+                if (!_marketPrices.ContainsKey(updated.Ticker))
+                {
+                    await TryFetchLiveQuoteForTickerAsync(updated.Ticker);
+                }
+
+                await SyncHistoricalPricesForTickerAsync(updated.Ticker);
             }
 
             await EnsureQuoteCurrencyFxAsync(updated.Currency, null);
@@ -657,13 +718,16 @@ public partial class InvestmentsViewModel : ObservableObject
             {
                 await _repository.DeleteMarketPriceAsync(target.Ticker);
                 _marketPrices.Remove(target.Ticker);
-                bool fetchedLive = await TryFetchLiveQuoteForTickerAsync(target.Ticker);
+                bool isPolishBond = IsPolishBondTicker(target.Ticker);
+                bool fetchedLive = !isPolishBond && await TryFetchLiveQuoteForTickerAsync(target.Ticker);
                 RecalculatePortfolio();
                 string targetTicker = target.Ticker;
                 SetStatus(() => _localization.Format(
-                    fetchedLive
-                        ? LocalizationKeys.InvestmentsStatusSwitchedLive
-                        : LocalizationKeys.InvestmentsStatusResetLastTrade,
+                    isPolishBond
+                        ? LocalizationKeys.InvestmentsStatusSwitchedBondAccrual
+                        : fetchedLive
+                            ? LocalizationKeys.InvestmentsStatusSwitchedLive
+                            : LocalizationKeys.InvestmentsStatusResetLastTrade,
                     targetTicker));
             }
             else if (dialogResult.UpdatedPrice is not null)
@@ -702,7 +766,7 @@ public partial class InvestmentsViewModel : ObservableObject
 
     public void RecalculatePortfolio()
     {
-        PortfolioSnapshot snapshot = _calculator.Calculate(_allTransactions, _marketPrices, _fxRates);
+        PortfolioSnapshot snapshot = _calculator.Calculate(_allTransactions, _marketPrices, _fxRates, _bondTerms);
         PortfolioSummary summary = snapshot.Summary;
 
         TotalPortfolioValuePln = summary.TotalPortfolioValuePln;
@@ -807,6 +871,53 @@ public partial class InvestmentsViewModel : ObservableObject
         }
     }
 
+    private bool IsPolishBondTicker(string? ticker) =>
+        _bondCalculator is not null && _bondCalculator.IsPolishTreasuryBond(ticker);
+
+    private async Task PersistBondTermsIfApplicableAsync(
+        InvestmentTransaction tx,
+        PolishBondTermsEntry? explicitTerms)
+    {
+        if (explicitTerms is not null && !string.IsNullOrWhiteSpace(explicitTerms.Ticker))
+        {
+            await _repository.UpsertPolishBondTermsAsync(explicitTerms);
+            _bondTerms[explicitTerms.Ticker.Trim().ToUpperInvariant()] = explicitTerms;
+            return;
+        }
+
+        if (_bondCalculator is not null &&
+            tx.Type == InvestmentTxType.Buy &&
+            _bondCalculator.TryParseTicker(tx.Ticker, out ParsedPolishBond? parsedBond) &&
+            parsedBond is not null &&
+            !_bondTerms.ContainsKey(parsedBond.Ticker))
+        {
+            PolishBondTermsEntry defaults = _bondCalculator.GetDefaultTerms(parsedBond, tx.Date);
+            await _repository.UpsertPolishBondTermsAsync(defaults);
+            _bondTerms[parsedBond.Ticker] = defaults;
+        }
+    }
+
+    private async Task SyncHistoricalPricesForTickerAsync(string ticker)
+    {
+        if (_marketDataService is null || string.IsNullOrWhiteSpace(ticker))
+        {
+            return;
+        }
+
+        var synced = await MarketPriceHistorySynchronizer.SyncMissingHistoryAsync(
+            _repository,
+            _marketDataService,
+            _bondCalculator,
+            _allTransactions,
+            DateOnly.FromDateTime(DateTime.UtcNow),
+            new[] { ticker });
+
+        foreach (string currency in synced.Select(s => s.Currency).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            await EnsureQuoteCurrencyFxAsync(currency, null);
+        }
+    }
+
     private async Task<bool> TryFetchLiveQuoteForTickerAsync(string ticker)
     {
         if (_marketDataService is null || string.IsNullOrWhiteSpace(ticker))
@@ -815,6 +926,11 @@ public partial class InvestmentsViewModel : ObservableObject
         }
 
         string normalized = ticker.Trim().ToUpperInvariant();
+        if (IsPolishBondTicker(normalized))
+        {
+            return false;
+        }
+
         if (_marketPrices.TryGetValue(normalized, out var existing) && existing.IsManualOverride)
         {
             return false;
@@ -838,6 +954,16 @@ public partial class InvestmentsViewModel : ObservableObject
             };
 
             await _repository.UpsertMarketPriceAsync(entry);
+            await _repository.UpsertMarketPriceHistoryAsync(new[]
+            {
+                new MarketPriceHistoryEntry
+                {
+                    Ticker = normalized,
+                    PriceDate = DateOnly.FromDateTime(quote.QuotedAtUtc),
+                    ClosePrice = quote.Price,
+                    Currency = quote.Currency
+                }
+            });
             _marketPrices[normalized] = entry;
             await EnsureQuoteCurrencyFxAsync(entry.Currency, null);
             return true;
@@ -852,6 +978,7 @@ public partial class InvestmentsViewModel : ObservableObject
         int fetchedPrices,
         int expectedAutoPrices,
         int skippedManual,
+        int accruedBonds,
         List<string> missingTickers,
         bool fxUpdated,
         bool quoteNetworkFailed,
@@ -866,9 +993,21 @@ public partial class InvestmentsViewModel : ObservableObject
                 return _localization.Format(LocalizationKeys.InvestmentsStatusNoLiveQuotes, string.Join(", ", missingTickers));
             }
 
-            if (skippedManual > 0 && expectedAutoPrices == 0 && !quoteNetworkFailed && !fxNetworkFailed)
+            if (expectedAutoPrices == 0 && (skippedManual > 0 || accruedBonds > 0) && !quoteNetworkFailed)
             {
-                return $"{_localization.Format(LocalizationKeys.InvestmentsStatusManualKept, skippedManual)} • {timestamp}";
+                var localParts = new List<string>();
+                if (accruedBonds > 0)
+                {
+                    localParts.Add(_localization.Format(LocalizationKeys.InvestmentsStatusBondsAccrued, accruedBonds));
+                }
+
+                if (skippedManual > 0)
+                {
+                    localParts.Add(_localization.Format(LocalizationKeys.InvestmentsStatusManualKept, skippedManual));
+                }
+
+                localParts.Add(timestamp);
+                return string.Join(" • ", localParts);
             }
 
             return _localization.GetString(LocalizationKeys.InvestmentsStatusOfflineCached);
@@ -878,6 +1017,11 @@ public partial class InvestmentsViewModel : ObservableObject
         if (expectedAutoPrices > 0)
         {
             parts.Add(_localization.Format(LocalizationKeys.InvestmentsStatusPricesCount, fetchedPrices, expectedAutoPrices));
+        }
+
+        if (accruedBonds > 0)
+        {
+            parts.Add(_localization.Format(LocalizationKeys.InvestmentsStatusBondsAccrued, accruedBonds));
         }
 
         if (fxUpdated)

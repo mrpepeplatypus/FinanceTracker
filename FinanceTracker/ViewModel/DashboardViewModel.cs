@@ -28,6 +28,8 @@ public partial class DashboardViewModel : ObservableObject
     private readonly ILocalizationService _localization;
     private readonly ICurrencyService _currency;
     private readonly Func<DateOnly> _todayProvider;
+    private readonly IMarketDataService? _marketDataService;
+    private readonly IPolishBondCalculator? _bondCalculator;
 
     private IReadOnlyList<CashFlowItem> _cachedCashFlow = Array.Empty<CashFlowItem>();
     private IReadOnlyList<InvestmentTransaction> _cachedTransactions = Array.Empty<InvestmentTransaction>();
@@ -35,6 +37,9 @@ public partial class DashboardViewModel : ObservableObject
         new Dictionary<string, MarketPriceEntry>(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyDictionary<string, decimal> _cachedFxRates =
         new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<MarketPriceHistoryEntry> _cachedPriceHistory = Array.Empty<MarketPriceHistoryEntry>();
+    private IReadOnlyDictionary<string, PolishBondTermsEntry> _cachedBondTerms =
+        new Dictionary<string, PolishBondTermsEntry>(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<SavingsGoal> _cachedSavingsGoals = Array.Empty<SavingsGoal>();
     private IReadOnlyList<SavingsTransaction> _cachedSavingsTransactions = Array.Empty<SavingsTransaction>();
 
@@ -259,7 +264,9 @@ public partial class DashboardViewModel : ObservableObject
         ISavingsRepository? savingsRepository = null,
         ILocalizationService? localization = null,
         Func<DateOnly>? todayProvider = null,
-        ICurrencyService? currency = null)
+        ICurrencyService? currency = null,
+        IMarketDataService? marketDataService = null,
+        IPolishBondCalculator? bondCalculator = null)
     {
         _cashFlowRepository = cashFlowRepository;
         _investmentRepository = investmentRepository;
@@ -268,6 +275,8 @@ public partial class DashboardViewModel : ObservableObject
         _localization = localization ?? LocalizationService.Current;
         _currency = currency ?? CurrencyService.Current;
         _todayProvider = todayProvider ?? (() => DateOnly.FromDateTime(DateTime.Today));
+        _marketDataService = marketDataService;
+        _bondCalculator = bondCalculator;
 
         var today = _todayProvider();
         _selectedPeriodMonth = today.Month;
@@ -379,6 +388,8 @@ public partial class DashboardViewModel : ObservableObject
         _cachedTransactions = Array.Empty<InvestmentTransaction>();
         _cachedMarketPrices = new Dictionary<string, MarketPriceEntry>(StringComparer.OrdinalIgnoreCase);
         _cachedFxRates = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        _cachedPriceHistory = Array.Empty<MarketPriceHistoryEntry>();
+        _cachedBondTerms = new Dictionary<string, PolishBondTermsEntry>(StringComparer.OrdinalIgnoreCase);
         _cachedSavingsGoals = Array.Empty<SavingsGoal>();
         _cachedSavingsTransactions = Array.Empty<SavingsTransaction>();
         StatusMessage = string.Empty;
@@ -409,6 +420,8 @@ public partial class DashboardViewModel : ObservableObject
             var txTask = _investmentRepository.GetAllTransactionsAsync();
             var pricesTask = _investmentRepository.GetAllMarketPricesAsync();
             var fxTask = _investmentRepository.GetAllFxRatesAsync();
+            var historyTask = _investmentRepository.GetAllMarketPriceHistoryAsync();
+            var bondTermsTask = _investmentRepository.GetAllPolishBondTermsAsync();
             var savingsGoalsTask = _savingsRepository is not null
                 ? _savingsRepository.GetAllGoalsAsync()
                 : Task.FromResult<IReadOnlyList<SavingsGoal>>(Array.Empty<SavingsGoal>());
@@ -416,14 +429,38 @@ public partial class DashboardViewModel : ObservableObject
                 ? _savingsRepository.GetAllTransactionsAsync()
                 : Task.FromResult<IReadOnlyList<SavingsTransaction>>(Array.Empty<SavingsTransaction>());
 
-            await Task.WhenAll(cashFlowTask, txTask, pricesTask, fxTask, savingsGoalsTask, savingsTxTask);
+            await Task.WhenAll(
+                cashFlowTask,
+                txTask,
+                pricesTask,
+                fxTask,
+                historyTask,
+                bondTermsTask,
+                savingsGoalsTask,
+                savingsTxTask);
 
             _cachedCashFlow = cashFlowTask.Result;
             _cachedTransactions = txTask.Result;
             _cachedMarketPrices = pricesTask.Result;
             _cachedFxRates = fxTask.Result;
+            _cachedPriceHistory = historyTask.Result;
+            _cachedBondTerms = bondTermsTask.Result;
             _cachedSavingsGoals = savingsGoalsTask.Result;
             _cachedSavingsTransactions = savingsTxTask.Result;
+
+            if (_marketDataService is not null && _cachedTransactions.Count > 0)
+            {
+                var newlySynced = await MarketPriceHistorySynchronizer.SyncMissingHistoryAsync(
+                    _investmentRepository,
+                    _marketDataService,
+                    _bondCalculator,
+                    _cachedTransactions,
+                    _todayProvider());
+                if (newlySynced.Count > 0)
+                {
+                    _cachedPriceHistory = await _investmentRepository.GetAllMarketPriceHistoryAsync();
+                }
+            }
 
             RebuildAvailablePeriodYears();
             RebuildSnapshot();
@@ -624,7 +661,9 @@ public partial class DashboardViewModel : ObservableObject
             _todayProvider(),
             _cachedSavingsGoals,
             _cachedSavingsTransactions,
-            selectedMonth);
+            selectedMonth,
+            _cachedPriceHistory,
+            _cachedBondTerms);
 
         _currentSnapshot = snapshot;
         ApplySnapshot(snapshot);

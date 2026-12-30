@@ -535,6 +535,18 @@
                                                     <TextBlock Text="{Binding Currency}"
                                                                FontSize="10"
                                                                Foreground="{StaticResource TextMutedBrush}"/>
+                                                    <TextBlock Text=" &#x00B7; "
+                                                               FontSize="10"
+                                                               Foreground="#666666"/>
+                                                    <TextBlock FontSize="10"
+                                                               Foreground="{StaticResource TextMutedBrush}">
+                                                        <TextBlock.Text>
+                                                            <MultiBinding Converter="{StaticResource LocalizedValue}">
+                                                                <Binding Path="PriceSource"/>
+                                                                <Binding Path="CurrentLanguage" Source="{x:Static loc:LocalizationService.Current}"/>
+                                                            </MultiBinding>
+                                                        </TextBlock.Text>
+                                                    </TextBlock>
                                                 </StackPanel>
                                             </StackPanel>
                                         </DataTemplate>

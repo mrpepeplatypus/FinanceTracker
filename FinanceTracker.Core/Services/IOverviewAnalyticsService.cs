@@ -14,6 +14,7 @@ public interface IOverviewAnalyticsService
         DateOnly today,
         IReadOnlyCollection<SavingsGoal>? savingsGoals = null,
         IReadOnlyCollection<SavingsTransaction>? savingsTransactions = null,
-        DateOnly? selectedMonth = null);
+        DateOnly? selectedMonth = null,
+        IReadOnlyCollection<MarketPriceHistoryEntry>? priceHistory = null,
+        IReadOnlyDictionary<string, PolishBondTermsEntry>? bondTerms = null);
 }
-

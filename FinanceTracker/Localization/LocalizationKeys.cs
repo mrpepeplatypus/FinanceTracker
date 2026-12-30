@@ -295,6 +295,8 @@ public static class LocalizationKeys
     public const string InvestmentsStatusNoLiveQuotes = "Investments_StatusNoLiveQuotes";
     public const string InvestmentsStatusOfflineCached = "Investments_StatusOfflineCached";
     public const string InvestmentsStatusPricesCount = "Investments_StatusPricesCount";
+    public const string InvestmentsStatusBondsAccrued = "Investments_StatusBondsAccrued";
+    public const string InvestmentsStatusSwitchedBondAccrual = "Investments_StatusSwitchedBondAccrual";
     public const string InvestmentsStatusNbpUpdated = "Investments_StatusNbpUpdated";
     public const string InvestmentsStatusManualKept = "Investments_StatusManualKept";
     public const string InvestmentsStatusNotFound = "Investments_StatusNotFound";
@@ -322,6 +324,7 @@ public static class LocalizationKeys
 
     public const string PriceSourceLive = "PriceSource_Live";
     public const string PriceSourceManual = "PriceSource_Manual";
+    public const string PriceSourceBondAccrual = "PriceSource_BondAccrual";
     public const string PriceSourceLastTrade = "PriceSource_LastTrade";
 
     public const string TxDialogAddTitle = "TxDialog_AddTitle";
@@ -358,6 +361,18 @@ public static class LocalizationKeys
     public const string TxDialogErrorFeeNegative = "TxDialog_ErrorFeeNegative";
     public const string TxDialogErrorTaxNegative = "TxDialog_ErrorTaxNegative";
     public const string TxDialogErrorFxPositive = "TxDialog_ErrorFxPositive";
+    public const string TxDialogBondSectionTitle = "TxDialog_BondSectionTitle";
+    public const string TxDialogBondDescEdo = "TxDialog_BondDescEdo";
+    public const string TxDialogBondDescCoi = "TxDialog_BondDescCoi";
+    public const string TxDialogBondDescTos = "TxDialog_BondDescTos";
+    public const string TxDialogBondDescRor = "TxDialog_BondDescRor";
+    public const string TxDialogBondFirstPeriodRateLabel = "TxDialog_BondFirstPeriodRateLabel";
+    public const string TxDialogBondFixedRateLabel = "TxDialog_BondFixedRateLabel";
+    public const string TxDialogBondCpiRateLabel = "TxDialog_BondCpiRateLabel";
+    public const string TxDialogBondRefRateLabel = "TxDialog_BondRefRateLabel";
+    public const string TxDialogBondMarginLabel = "TxDialog_BondMarginLabel";
+    public const string TxDialogBondCalculatedStatus = "TxDialog_BondCalculatedStatus";
+    public const string TxDialogErrorBondRateInvalid = "TxDialog_ErrorBondRateInvalid";
 
     public const string PriceDialogWindowTitle = "PriceDialog_WindowTitle";
     public const string PriceDialogHeading = "PriceDialog_Heading";

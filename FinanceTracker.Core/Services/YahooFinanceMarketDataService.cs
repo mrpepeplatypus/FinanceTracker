@@ -59,6 +59,28 @@ public sealed class YahooFinanceMarketDataService : IMarketDataService
         return doc is null ? null : ParseHistoricalQuote(doc, normalized, date);
     }
 
+    public async Task<IReadOnlyList<MarketPriceHistoryEntry>> GetHistoricalSeriesAsync(
+        string ticker,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken = default)
+    {
+        string normalized = NormalizeTicker(ticker);
+        if (string.IsNullOrEmpty(normalized) || toDate < fromDate)
+        {
+            return Array.Empty<MarketPriceHistoryEntry>();
+        }
+
+        // Include a 7-day lookback so weekend or holiday start dates inherit the prior session close.
+        DateOnly queryStart = fromDate.AddDays(-7);
+        long period1 = new DateTimeOffset(queryStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)).ToUnixTimeSeconds();
+        long period2 = new DateTimeOffset(toDate.AddDays(2).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)).ToUnixTimeSeconds();
+
+        string path = $"/v8/finance/chart/{Uri.EscapeDataString(normalized)}?interval=1d&period1={period1}&period2={period2}";
+        using JsonDocument? doc = await FetchChartDocumentAsync(path, cancellationToken);
+        return doc is null ? Array.Empty<MarketPriceHistoryEntry>() : ParseHistoricalSeries(doc, normalized, queryStart, toDate);
+    }
+
     private async Task<JsonDocument?> FetchChartDocumentAsync(string path, CancellationToken cancellationToken)
     {
         Exception? lastTransientError = null;
@@ -184,6 +206,59 @@ public sealed class YahooFinanceMarketDataService : IMarketDataService
         }
 
         return BuildQuote(meta, fallbackTicker, matchedPrice.Value, matchedUtc ?? DateTime.UtcNow);
+    }
+
+    private static IReadOnlyList<MarketPriceHistoryEntry> ParseHistoricalSeries(
+        JsonDocument doc,
+        string canonicalTicker,
+        DateOnly minDate,
+        DateOnly maxDate)
+    {
+        if (!TryGetFirstResult(doc, out JsonElement result, out JsonElement meta) ||
+            !TryGetCloseSeries(result, out JsonElement timestamps, out JsonElement closes))
+        {
+            return Array.Empty<MarketPriceHistoryEntry>();
+        }
+
+        string rawCurrency = TryGetString(meta, "currency") ?? "USD";
+        long gmtOffsetSeconds = TryGetInt64(meta, "gmtoffset") ?? 0L;
+        var entriesByDate = new SortedDictionary<DateOnly, MarketPriceHistoryEntry>();
+
+        int count = Math.Min(timestamps.GetArrayLength(), closes.GetArrayLength());
+        for (int i = 0; i < count; i++)
+        {
+            if (timestamps[i].ValueKind != JsonValueKind.Number || closes[i].ValueKind != JsonValueKind.Number)
+            {
+                continue;
+            }
+
+            decimal rawClose = closes[i].GetDecimal();
+            if (rawClose <= 0m)
+            {
+                continue;
+            }
+
+            long unixSeconds = timestamps[i].GetInt64();
+            DateOnly barDate = DateOnly.FromDateTime(
+                DateTimeOffset.FromUnixTimeSeconds(unixSeconds + gmtOffsetSeconds).UtcDateTime);
+            if (barDate < minDate || barDate > maxDate)
+            {
+                continue;
+            }
+
+            (decimal normalizedPrice, string normalizedCurrency) = NormalizePriceAndCurrency(rawClose, rawCurrency);
+            entriesByDate[barDate] = new MarketPriceHistoryEntry
+            {
+                Ticker = canonicalTicker,
+                PriceDate = barDate,
+                ClosePrice = normalizedPrice,
+                Currency = normalizedCurrency
+            };
+        }
+
+        return entriesByDate.Count == 0
+            ? Array.Empty<MarketPriceHistoryEntry>()
+            : entriesByDate.Values.ToList();
     }
 
     private static MarketQuote BuildQuote(

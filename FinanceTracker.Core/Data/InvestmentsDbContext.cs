@@ -9,6 +9,8 @@ public sealed class InvestmentsDbContext : DbContext
 {
     public DbSet<InvestmentTransaction> Transactions => Set<InvestmentTransaction>();
     public DbSet<MarketPriceEntry> MarketPrices => Set<MarketPriceEntry>();
+    public DbSet<MarketPriceHistoryEntry> MarketPriceHistory => Set<MarketPriceHistoryEntry>();
+    public DbSet<PolishBondTermsEntry> PolishBondTerms => Set<PolishBondTermsEntry>();
     public DbSet<FxRateEntry> FxRates => Set<FxRateEntry>();
     public DbSet<CashFlowItem> CashFlowItems => Set<CashFlowItem>();
     public DbSet<SavingsGoal> SavingsGoals => Set<SavingsGoal>();
@@ -68,6 +70,31 @@ public sealed class InvestmentsDbContext : DbContext
             entity.Property(e => e.Currency).HasColumnName("currency").HasMaxLength(8).IsRequired();
             entity.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at_utc").IsRequired();
             entity.Property(e => e.IsManualOverride).HasColumnName("is_manual_override").IsRequired();
+        });
+
+        modelBuilder.Entity<MarketPriceHistoryEntry>(entity =>
+        {
+            entity.ToTable("market_price_history");
+            entity.HasKey(e => new { e.Ticker, e.PriceDate });
+
+            entity.Property(e => e.Ticker).HasColumnName("ticker").HasMaxLength(32).IsRequired();
+            entity.Property(e => e.PriceDate).HasColumnName("price_date").HasConversion(dateOnlyToIso).IsRequired();
+            entity.Property(e => e.ClosePrice).HasColumnName("close_price").HasConversion(decimalToText).IsRequired();
+            entity.Property(e => e.Currency).HasColumnName("currency").HasMaxLength(8).IsRequired();
+
+            entity.HasIndex(e => e.PriceDate).HasDatabaseName("IX_market_price_history_price_date");
+        });
+
+        modelBuilder.Entity<PolishBondTermsEntry>(entity =>
+        {
+            entity.ToTable("polish_bond_terms");
+            entity.HasKey(e => e.Ticker);
+
+            entity.Property(e => e.Ticker).HasColumnName("ticker").HasMaxLength(32).IsRequired();
+            entity.Property(e => e.FirstYearRatePercent).HasColumnName("first_year_rate_percent").HasConversion(decimalToText).IsRequired();
+            entity.Property(e => e.MarginPercent).HasColumnName("margin_percent").HasConversion(decimalToText).IsRequired();
+            entity.Property(e => e.ReferenceOrCpiPercent).HasColumnName("reference_or_cpi_percent").HasConversion(decimalToText).IsRequired();
+            entity.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at_utc").IsRequired();
         });
 
         modelBuilder.Entity<FxRateEntry>(entity =>

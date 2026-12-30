@@ -189,6 +189,67 @@ partial class InvestmentsDbContextModelSnapshot : ModelSnapshot
             b.ToTable("market_prices", (string)null);
         });
 
+        modelBuilder.Entity("FinanceTracker.Core.Domain.MarketPriceHistoryEntry", b =>
+        {
+            b.Property<string>("Ticker")
+                .HasMaxLength(32)
+                .HasColumnType("TEXT")
+                .HasColumnName("ticker");
+
+            b.Property<string>("PriceDate")
+                .HasColumnType("TEXT")
+                .HasColumnName("price_date");
+
+            b.Property<string>("ClosePrice")
+                .IsRequired()
+                .HasColumnType("TEXT")
+                .HasColumnName("close_price");
+
+            b.Property<string>("Currency")
+                .IsRequired()
+                .HasMaxLength(8)
+                .HasColumnType("TEXT")
+                .HasColumnName("currency");
+
+            b.HasKey("Ticker", "PriceDate");
+
+            b.HasIndex("PriceDate")
+                .HasDatabaseName("IX_market_price_history_price_date");
+
+            b.ToTable("market_price_history", (string)null);
+        });
+
+        modelBuilder.Entity("FinanceTracker.Core.Domain.PolishBondTermsEntry", b =>
+        {
+            b.Property<string>("Ticker")
+                .HasMaxLength(32)
+                .HasColumnType("TEXT")
+                .HasColumnName("ticker");
+
+            b.Property<string>("FirstYearRatePercent")
+                .IsRequired()
+                .HasColumnType("TEXT")
+                .HasColumnName("first_year_rate_percent");
+
+            b.Property<string>("MarginPercent")
+                .IsRequired()
+                .HasColumnType("TEXT")
+                .HasColumnName("margin_percent");
+
+            b.Property<string>("ReferenceOrCpiPercent")
+                .IsRequired()
+                .HasColumnType("TEXT")
+                .HasColumnName("reference_or_cpi_percent");
+
+            b.Property<DateTime>("UpdatedAtUtc")
+                .HasColumnType("TEXT")
+                .HasColumnName("updated_at_utc");
+
+            b.HasKey("Ticker");
+
+            b.ToTable("polish_bond_terms", (string)null);
+        });
+
         modelBuilder.Entity("FinanceTracker.Core.Domain.SavingsGoal", b =>
         {
             b.Property<int>("Id")

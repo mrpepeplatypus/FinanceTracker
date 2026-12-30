@@ -238,6 +238,149 @@ public sealed class SqliteInvestmentRepository : IInvestmentRepository
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<MarketPriceHistoryEntry>> GetAllMarketPriceHistoryAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await using var db = _contextFactory();
+        var rows = await db.MarketPriceHistory
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .OrderBy(h => h.Ticker, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(h => h.PriceDate)
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<MarketPriceHistoryEntry>> GetAllMarketPriceHistoryAsync(
+        string ticker,
+        CancellationToken cancellationToken = default)
+    {
+        string normalized = ticker?.Trim().ToUpperInvariant() ?? string.Empty;
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return Array.Empty<MarketPriceHistoryEntry>();
+        }
+
+        await using var db = _contextFactory();
+        var rows = await db.MarketPriceHistory
+            .AsNoTracking()
+            .Where(h => h.Ticker == normalized)
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .OrderBy(h => h.PriceDate)
+            .ToList();
+    }
+
+    public async Task UpsertMarketPriceHistoryAsync(
+        IEnumerable<MarketPriceHistoryEntry> entries,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedEntries = entries
+            .Where(e => !string.IsNullOrWhiteSpace(e.Ticker) && e.ClosePrice > 0m)
+            .Select(e => new MarketPriceHistoryEntry
+            {
+                Ticker = e.Ticker.Trim().ToUpperInvariant(),
+                PriceDate = e.PriceDate,
+                ClosePrice = e.ClosePrice,
+                Currency = string.IsNullOrWhiteSpace(e.Currency) ? "PLN" : e.Currency.Trim().ToUpperInvariant()
+            })
+            .GroupBy(e => (e.Ticker, e.PriceDate))
+            .Select(g => g.Last())
+            .ToList();
+
+        if (normalizedEntries.Count == 0)
+        {
+            return;
+        }
+
+        var tickers = normalizedEntries
+            .Select(e => e.Ticker)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        DateOnly minDate = normalizedEntries.Min(e => e.PriceDate);
+        DateOnly maxDate = normalizedEntries.Max(e => e.PriceDate);
+
+        await using var db = _contextFactory();
+        var existingRows = await db.MarketPriceHistory
+            .Where(h => tickers.Contains(h.Ticker) && h.PriceDate >= minDate && h.PriceDate <= maxDate)
+            .ToListAsync(cancellationToken);
+
+        var existingByKey = new Dictionary<(string Ticker, DateOnly Date), MarketPriceHistoryEntry>(existingRows.Count);
+        foreach (var row in existingRows)
+        {
+            existingByKey[(row.Ticker.Trim().ToUpperInvariant(), row.PriceDate)] = row;
+        }
+
+        foreach (var entry in normalizedEntries)
+        {
+            var key = (entry.Ticker, entry.PriceDate);
+            if (!existingByKey.TryGetValue(key, out var existing))
+            {
+                db.MarketPriceHistory.Add(entry);
+                existingByKey[key] = entry;
+            }
+            else
+            {
+                existing.ClosePrice = entry.ClosePrice;
+                existing.Currency = entry.Currency;
+            }
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<string, PolishBondTermsEntry>> GetAllPolishBondTermsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await using var db = _contextFactory();
+        var terms = await db.PolishBondTerms.AsNoTracking().ToListAsync(cancellationToken);
+        var result = new Dictionary<string, PolishBondTermsEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in terms)
+        {
+            result[item.Ticker.Trim().ToUpperInvariant()] = item;
+        }
+
+        return result;
+    }
+
+    public async Task UpsertPolishBondTermsAsync(
+        PolishBondTermsEntry entry,
+        CancellationToken cancellationToken = default)
+    {
+        string ticker = entry.Ticker?.Trim().ToUpperInvariant() ?? string.Empty;
+        if (string.IsNullOrEmpty(ticker))
+        {
+            return;
+        }
+
+        DateTime updatedAt = entry.UpdatedAtUtc == default ? DateTime.UtcNow : entry.UpdatedAtUtc;
+
+        await using var db = _contextFactory();
+        var existing = await db.PolishBondTerms.FirstOrDefaultAsync(b => b.Ticker == ticker, cancellationToken);
+        if (existing is null)
+        {
+            db.PolishBondTerms.Add(new PolishBondTermsEntry
+            {
+                Ticker = ticker,
+                FirstYearRatePercent = entry.FirstYearRatePercent,
+                MarginPercent = entry.MarginPercent,
+                ReferenceOrCpiPercent = entry.ReferenceOrCpiPercent,
+                UpdatedAtUtc = updatedAt
+            });
+        }
+        else
+        {
+            existing.FirstYearRatePercent = entry.FirstYearRatePercent;
+            existing.MarginPercent = entry.MarginPercent;
+            existing.ReferenceOrCpiPercent = entry.ReferenceOrCpiPercent;
+            existing.UpdatedAtUtc = updatedAt;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     private static void NormalizeTransaction(InvestmentTransaction tx)
     {
         tx.Ticker = string.IsNullOrWhiteSpace(tx.Ticker)

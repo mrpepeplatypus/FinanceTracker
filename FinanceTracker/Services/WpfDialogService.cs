@@ -17,25 +17,47 @@ public sealed class WpfDialogService : IDialogService
     private readonly IFxRateService? _fxRateService;
     private readonly ILocalizationService _localization;
     private readonly ICurrencyService _currency;
+    private readonly IPolishBondCalculator? _bondCalculator;
 
     public WpfDialogService(
         IMarketDataService? marketDataService = null,
         IFxRateService? fxRateService = null,
         ILocalizationService? localization = null,
-        ICurrencyService? currency = null)
+        ICurrencyService? currency = null,
+        IPolishBondCalculator? bondCalculator = null)
     {
         _marketDataService = marketDataService;
         _fxRateService = fxRateService;
         _localization = localization ?? LocalizationService.Current;
         _currency = currency ?? CurrencyService.Current;
+        _bondCalculator = bondCalculator;
     }
 
-    public Task<InvestmentTransaction?> ShowTransactionDialogAsync(
+    public async Task<InvestmentTransaction?> ShowTransactionDialogAsync(
         InvestmentTransaction? existing = null,
         IReadOnlyCollection<string>? knownTickers = null,
         IReadOnlyDictionary<string, decimal>? fxRates = null,
         IReadOnlyDictionary<string, decimal>? heldQuantities = null,
         IReadOnlyCollection<InvestmentTransaction>? existingTransactions = null)
+    {
+        var outcome = await ShowInvestmentTransactionDialogAsync(
+            existing,
+            knownTickers,
+            fxRates,
+            heldQuantities,
+            existingTransactions,
+            bondTerms: null);
+
+        return outcome?.Transaction;
+    }
+
+    public Task<TransactionDialogResult?> ShowInvestmentTransactionDialogAsync(
+        InvestmentTransaction? existing = null,
+        IReadOnlyCollection<string>? knownTickers = null,
+        IReadOnlyDictionary<string, decimal>? fxRates = null,
+        IReadOnlyDictionary<string, decimal>? heldQuantities = null,
+        IReadOnlyCollection<InvestmentTransaction>? existingTransactions = null,
+        IReadOnlyDictionary<string, PolishBondTermsEntry>? bondTerms = null)
     {
         using var vm = new TransactionEditorViewModel(
             existing,
@@ -45,7 +67,9 @@ public sealed class WpfDialogService : IDialogService
             _marketDataService,
             _fxRateService,
             _localization,
-            existingTransactions);
+            existingTransactions,
+            _bondCalculator,
+            bondTerms);
         var dialog = new TransactionDialogWindow
         {
             DataContext = vm,
@@ -55,7 +79,13 @@ public sealed class WpfDialogService : IDialogService
         vm.RequestClose += confirmed => ApplyDialogResult(dialog, confirmed);
 
         bool? result = dialog.ShowDialog();
-        return Task.FromResult(result == true ? vm.Result : null);
+        if (result != true || vm.Result is null)
+        {
+            return Task.FromResult<TransactionDialogResult?>(null);
+        }
+
+        return Task.FromResult<TransactionDialogResult?>(
+            new TransactionDialogResult(vm.Result, vm.BondTermsResult));
     }
 
     public Task<PriceOverrideDialogResult?> ShowPriceOverrideDialogAsync(

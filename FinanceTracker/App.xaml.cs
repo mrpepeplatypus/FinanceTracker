@@ -84,6 +84,7 @@ public partial class App : Application
         services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(10) });
         services.AddSingleton<IMarketDataService, YahooFinanceMarketDataService>();
         services.AddSingleton<IFxRateService, NbpFxRateService>();
+        services.AddSingleton<IPolishBondCalculator, PolishTreasuryBondCalculator>();
         services.AddSingleton<IPortfolioCalculator, PortfolioCalculator>();
         services.AddSingleton<ISavingsCalculator, SavingsCalculator>();
         services.AddSingleton<IOverviewAnalyticsService, OverviewAnalyticsService>();

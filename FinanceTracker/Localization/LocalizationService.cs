@@ -132,6 +132,7 @@ public sealed class LocalizationService : ILocalizationService
     {
         "Live" => GetString(LocalizationKeys.PriceSourceLive),
         "Manual" => GetString(LocalizationKeys.PriceSourceManual),
+        "Bond Accrual" => GetString(LocalizationKeys.PriceSourceBondAccrual),
         "Last Trade" => GetString(LocalizationKeys.PriceSourceLastTrade),
         _ => priceSource
     };

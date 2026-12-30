@@ -2,6 +2,10 @@ using FinanceTracker.Core.Domain;
 
 namespace FinanceTracker.Services;
 
+public sealed record TransactionDialogResult(
+    InvestmentTransaction Transaction,
+    PolishBondTermsEntry? BondTerms = null);
+
 public sealed record PriceOverrideDialogResult(MarketPriceEntry? UpdatedPrice, bool ClearOverride);
 
 public sealed record SavingsTransferTargetOption(int GoalId, string Label, decimal AvailableBalance);
@@ -14,6 +18,24 @@ public interface IDialogService
         IReadOnlyDictionary<string, decimal>? fxRates = null,
         IReadOnlyDictionary<string, decimal>? heldQuantities = null,
         IReadOnlyCollection<InvestmentTransaction>? existingTransactions = null);
+
+    async Task<TransactionDialogResult?> ShowInvestmentTransactionDialogAsync(
+        InvestmentTransaction? existing = null,
+        IReadOnlyCollection<string>? knownTickers = null,
+        IReadOnlyDictionary<string, decimal>? fxRates = null,
+        IReadOnlyDictionary<string, decimal>? heldQuantities = null,
+        IReadOnlyCollection<InvestmentTransaction>? existingTransactions = null,
+        IReadOnlyDictionary<string, PolishBondTermsEntry>? bondTerms = null)
+    {
+        var tx = await ShowTransactionDialogAsync(
+            existing,
+            knownTickers,
+            fxRates,
+            heldQuantities,
+            existingTransactions);
+
+        return tx is null ? null : new TransactionDialogResult(tx, null);
+    }
 
     Task<PriceOverrideDialogResult?> ShowPriceOverrideDialogAsync(
         string ticker,

@@ -28,6 +28,8 @@ public sealed class SqliteAppDataResetService : IAppDataResetService
         await db.SavingsTransactions.ExecuteDeleteAsync(cancellationToken);
         await db.SavingsGoals.ExecuteDeleteAsync(cancellationToken);
         await db.Transactions.ExecuteDeleteAsync(cancellationToken);
+        await db.MarketPriceHistory.ExecuteDeleteAsync(cancellationToken);
+        await db.PolishBondTerms.ExecuteDeleteAsync(cancellationToken);
         await db.MarketPrices.ExecuteDeleteAsync(cancellationToken);
         await db.CashFlowItems.ExecuteDeleteAsync(cancellationToken);
         await db.FxRates.Where(r => r.Currency != "PLN").ExecuteDeleteAsync(cancellationToken);

@@ -28,5 +28,30 @@ public interface IInvestmentRepository
             await UpsertFxRateAsync(entry, cancellationToken);
         }
     }
+
+    Task<IReadOnlyList<MarketPriceHistoryEntry>> GetAllMarketPriceHistoryAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<MarketPriceHistoryEntry>>(Array.Empty<MarketPriceHistoryEntry>());
+
+    async Task<IReadOnlyList<MarketPriceHistoryEntry>> GetAllMarketPriceHistoryAsync(
+        string ticker,
+        CancellationToken cancellationToken = default)
+    {
+        string normalized = ticker?.Trim().ToUpperInvariant() ?? string.Empty;
+        var all = await GetAllMarketPriceHistoryAsync(cancellationToken);
+        return all
+            .Where(h => string.Equals(h.Ticker, normalized, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(h => h.PriceDate)
+            .ToList();
+    }
+
+    Task UpsertMarketPriceHistoryAsync(IEnumerable<MarketPriceHistoryEntry> entries, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
+    Task<IReadOnlyDictionary<string, PolishBondTermsEntry>> GetAllPolishBondTermsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyDictionary<string, PolishBondTermsEntry>>(
+            new Dictionary<string, PolishBondTermsEntry>(StringComparer.OrdinalIgnoreCase));
+
+    Task UpsertPolishBondTermsAsync(PolishBondTermsEntry entry, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
 }
 

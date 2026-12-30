@@ -8,12 +8,6 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
     private const string DefaultSpendingColor = "#EF5350";
     private const int MaxHistoryMonths = 60;
 
-    private static readonly IReadOnlyDictionary<string, MarketPriceEntry> EmptyPrices =
-        new Dictionary<string, MarketPriceEntry>(StringComparer.OrdinalIgnoreCase);
-
-    private static readonly IReadOnlyDictionary<string, decimal> EmptyFxRates =
-        new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-
     private readonly IPortfolioCalculator _portfolioCalculator;
     private readonly ISavingsCalculator _savingsCalculator;
 
@@ -35,7 +29,9 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
         DateOnly today,
         IReadOnlyCollection<SavingsGoal>? savingsGoals = null,
         IReadOnlyCollection<SavingsTransaction>? savingsTransactions = null,
-        DateOnly? selectedMonth = null)
+        DateOnly? selectedMonth = null,
+        IReadOnlyCollection<MarketPriceHistoryEntry>? priceHistory = null,
+        IReadOnlyDictionary<string, PolishBondTermsEntry>? bondTerms = null)
     {
         (DateOnly? periodStart, DateOnly? periodEnd) = ResolvePeriodBounds(period, today, selectedMonth);
         int normalizedChartYear = Math.Clamp(chartYear, 1, 9999);
@@ -87,7 +83,9 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
             period,
             periodStart,
             periodEnd,
-            today);
+            today,
+            priceHistory,
+            bondTerms);
 
         var savings = BuildSavingsSummary(
             savingsGoals,
@@ -267,7 +265,9 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
         OverviewPeriod period,
         DateOnly? periodStart,
         DateOnly? periodEnd,
-        DateOnly today)
+        DateOnly today,
+        IReadOnlyCollection<MarketPriceHistoryEntry>? priceHistory,
+        IReadOnlyDictionary<string, PolishBondTermsEntry>? bondTerms)
     {
         if (transactions.Count == 0)
         {
@@ -279,14 +279,27 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
                 HistoryPoints: Array.Empty<WalletHistoryPoint>());
         }
 
-        var currentSnapshot = _portfolioCalculator.Calculate(transactions, currentPrices, currentFxRates);
+        DateOnly latestOverallTxDate = transactions.Max(t => t.Date);
+        DateOnly currentValuationDate = latestOverallTxDate > today ? latestOverallTxDate : today;
+        var currentSnapshot = _portfolioCalculator.Calculate(
+            transactions,
+            currentPrices,
+            currentFxRates,
+            bondTerms,
+            currentValuationDate);
         PortfolioSummary current = currentSnapshot.Summary;
 
         if (period == OverviewPeriod.AllTime || periodStart is null || periodEnd is null)
         {
             // Effective capital matches NetDepositedCapital when cash is non-negative and absorbs direct un-deposited buys when cash is negative.
             decimal allTimeContributions = current.TotalPortfolioValuePln - current.TotalProfitLossPln;
-            var allTimeHistory = BuildAllTimeHistory(transactions, current.TotalPortfolioValuePln, today);
+            var allTimeHistory = BuildAllTimeHistory(
+                transactions,
+                current.TotalPortfolioValuePln,
+                today,
+                priceHistory,
+                currentFxRates,
+                bondTerms);
 
             return new InvestmentGrowthSummary(
                 CurrentPortfolioValuePln: current.TotalPortfolioValuePln,
@@ -312,18 +325,42 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
         var upToPeriodEndTxs = transactions.Where(t => t.Date <= periodEnd.Value).ToList();
         int periodTxCount = transactions.Count(t => t.Date >= periodStart.Value && t.Date <= periodEnd.Value);
 
-        // Historical checkpoints use last-trade valuation because SQLite stores only current market quotes.
         bool useCurrentMarketPrices = periodEnd.Value >= new DateOnly(today.Year, today.Month, 1);
+        DateOnly startCutoff = periodStart.Value.AddDays(-1);
         var startSummary = beforePeriodTxs.Count > 0
-            ? _portfolioCalculator.Calculate(beforePeriodTxs, EmptyPrices, EmptyFxRates).Summary
+            ? _portfolioCalculator.CalculateHistoricalSnapshot(
+                beforePeriodTxs,
+                startCutoff,
+                priceHistory,
+                currentFxRates,
+                bondTerms).Summary
             : ZeroSummary();
 
-        var endSummary = upToPeriodEndTxs.Count > 0
-            ? _portfolioCalculator.Calculate(
+        PortfolioSummary endSummary;
+        if (upToPeriodEndTxs.Count == 0)
+        {
+            endSummary = ZeroSummary();
+        }
+        else if (useCurrentMarketPrices)
+        {
+            DateOnly latestUpToEnd = upToPeriodEndTxs.Max(t => t.Date);
+            DateOnly endValuationDate = latestUpToEnd > today ? latestUpToEnd : today;
+            endSummary = _portfolioCalculator.Calculate(
                 upToPeriodEndTxs,
-                useCurrentMarketPrices ? currentPrices : EmptyPrices,
-                useCurrentMarketPrices ? currentFxRates : EmptyFxRates).Summary
-            : ZeroSummary();
+                currentPrices,
+                currentFxRates,
+                bondTerms,
+                endValuationDate).Summary;
+        }
+        else
+        {
+            endSummary = _portfolioCalculator.CalculateHistoricalSnapshot(
+                upToPeriodEndTxs,
+                periodEnd.Value,
+                priceHistory,
+                currentFxRates,
+                bondTerms).Summary;
+        }
 
         decimal startValuePln = startSummary.TotalPortfolioValuePln;
         decimal endValuePln = endSummary.TotalPortfolioValuePln;
@@ -352,7 +389,10 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
             startValuePln,
             endValuePln,
             useCurrentMarketPrices,
-            today);
+            today,
+            priceHistory,
+            currentFxRates,
+            bondTerms);
 
         return new InvestmentGrowthSummary(
             CurrentPortfolioValuePln: current.TotalPortfolioValuePln,
@@ -381,7 +421,10 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
         decimal startValuePln,
         decimal endValuePln,
         bool useCurrentMarketPrices,
-        DateOnly today)
+        DateOnly today,
+        IReadOnlyCollection<MarketPriceHistoryEntry>? priceHistory,
+        IReadOnlyDictionary<string, decimal> currentFxRates,
+        IReadOnlyDictionary<string, PolishBondTermsEntry>? bondTerms)
     {
         var startMonth = new DateOnly(periodStart.Year, periodStart.Month, 1);
         var endMonth = new DateOnly(periodEnd.Year, periodEnd.Month, 1);
@@ -394,7 +437,10 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
                 periodEnd,
                 startValuePln,
                 endValuePln,
-                today);
+                today,
+                priceHistory,
+                currentFxRates,
+                bondTerms);
         }
 
         var months = EnumerateMonths(startMonth, endMonth);
@@ -404,7 +450,12 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
             checkpointDates.Add(EndOfMonth(months[i].Year, months[i].Month));
         }
 
-        var checkpointValues = EvaluateHistoricalCheckpoints(transactions, checkpointDates);
+        var checkpointValues = _portfolioCalculator.CalculateHistoricalValuesPln(
+            transactions,
+            checkpointDates,
+            priceHistory,
+            currentFxRates,
+            bondTerms);
         var points = new List<WalletHistoryPoint>(months.Count);
 
         for (int i = 0; i < checkpointDates.Count; i++)
@@ -444,7 +495,10 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
         DateOnly periodEnd,
         decimal startValuePln,
         decimal endValuePln,
-        DateOnly today)
+        DateOnly today,
+        IReadOnlyCollection<MarketPriceHistoryEntry>? priceHistory,
+        IReadOnlyDictionary<string, decimal> currentFxRates,
+        IReadOnlyDictionary<string, PolishBondTermsEntry>? bondTerms)
     {
         var points = new List<WalletHistoryPoint>
         {
@@ -464,21 +518,59 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
             endMarkerDate = latestInPeriodTxDate.Value;
         }
 
-        var txDatesInMonth = transactions
-            .Where(t => t.Date >= periodStart && t.Date < endMarkerDate)
-            .Select(t => t.Date)
-            .Distinct()
-            .OrderBy(d => d)
-            .ToList();
-
-        var checkpointValues = EvaluateHistoricalCheckpoints(transactions, txDatesInMonth);
-        for (int i = 0; i < txDatesInMonth.Count; i++)
+        var checkpointDateSet = new SortedSet<DateOnly>();
+        foreach (var tx in transactions)
         {
-            points.Add(new WalletHistoryPoint(
-                txDatesInMonth[i],
-                checkpointValues[i],
-                IsPeriodStartMarker: false,
-                IsCurrentMarketSnapshot: false));
+            if (tx.Date >= periodStart && tx.Date < endMarkerDate)
+            {
+                checkpointDateSet.Add(tx.Date);
+            }
+        }
+
+        if (priceHistory is not null && priceHistory.Count > 0)
+        {
+            var activeTickers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var tx in transactions)
+            {
+                if (tx.Date <= endMarkerDate && !string.IsNullOrWhiteSpace(tx.Ticker))
+                {
+                    activeTickers.Add(tx.Ticker.Trim());
+                }
+            }
+
+            if (activeTickers.Count > 0)
+            {
+                foreach (var entry in priceHistory)
+                {
+                    if (entry.PriceDate > periodStart &&
+                        entry.PriceDate < endMarkerDate &&
+                        !string.IsNullOrWhiteSpace(entry.Ticker) &&
+                        activeTickers.Contains(entry.Ticker.Trim()))
+                    {
+                        checkpointDateSet.Add(entry.PriceDate);
+                    }
+                }
+            }
+        }
+
+        if (checkpointDateSet.Count > 0)
+        {
+            var checkpointDatesInMonth = checkpointDateSet.ToList();
+            var checkpointValues = _portfolioCalculator.CalculateHistoricalValuesPln(
+                transactions,
+                checkpointDatesInMonth,
+                priceHistory,
+                currentFxRates,
+                bondTerms);
+
+            for (int i = 0; i < checkpointDatesInMonth.Count; i++)
+            {
+                points.Add(new WalletHistoryPoint(
+                    checkpointDatesInMonth[i],
+                    checkpointValues[i],
+                    IsPeriodStartMarker: false,
+                    IsCurrentMarketSnapshot: false));
+            }
         }
 
         points.Add(new WalletHistoryPoint(
@@ -493,7 +585,10 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
     private IReadOnlyList<WalletHistoryPoint> BuildAllTimeHistory(
         IReadOnlyCollection<InvestmentTransaction> transactions,
         decimal finalValue,
-        DateOnly today)
+        DateOnly today,
+        IReadOnlyCollection<MarketPriceHistoryEntry>? priceHistory,
+        IReadOnlyDictionary<string, decimal> currentFxRates,
+        IReadOnlyDictionary<string, PolishBondTermsEntry>? bondTerms)
     {
         DateOnly earliestTxDate = transactions.Min(t => t.Date);
         DateOnly latestTxDate = transactions.Max(t => t.Date);
@@ -514,7 +609,10 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
                 monthEnd,
                 startValuePln: 0m,
                 endValuePln: finalValue,
-                today: latestTxDate > today ? latestTxDate : today);
+                today: latestTxDate > today ? latestTxDate : today,
+                priceHistory,
+                currentFxRates,
+                bondTerms);
         }
 
         // Downsample multi-year spans to keep rendering responsive while preserving first and final endpoints.
@@ -525,7 +623,12 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
             checkpointDates.Add(EndOfMonth(sampledMonths[i].Year, sampledMonths[i].Month));
         }
 
-        var checkpointValues = EvaluateHistoricalCheckpoints(transactions, checkpointDates);
+        var checkpointValues = _portfolioCalculator.CalculateHistoricalValuesPln(
+            transactions,
+            checkpointDates,
+            priceHistory,
+            currentFxRates,
+            bondTerms);
         var points = new List<WalletHistoryPoint>(sampledMonths.Count);
 
         for (int i = 0; i < checkpointDates.Count; i++)
@@ -545,33 +648,6 @@ public sealed class OverviewAnalyticsService : IOverviewAnalyticsService
             IsCurrentMarketSnapshot: true));
 
         return points;
-    }
-
-    private IReadOnlyList<decimal> EvaluateHistoricalCheckpoints(
-        IReadOnlyCollection<InvestmentTransaction> transactions,
-        IReadOnlyList<DateOnly> checkpointDates)
-    {
-        if (checkpointDates.Count == 0)
-        {
-            return Array.Empty<decimal>();
-        }
-
-        if (_portfolioCalculator is PortfolioCalculator concreteCalculator)
-        {
-            return concreteCalculator.CalculateHistoricalValuesPln(transactions, checkpointDates);
-        }
-
-        var results = new decimal[checkpointDates.Count];
-        for (int i = 0; i < checkpointDates.Count; i++)
-        {
-            DateOnly cutoff = checkpointDates[i];
-            var slice = transactions.Where(t => t.Date <= cutoff).ToList();
-            results[i] = slice.Count > 0
-                ? _portfolioCalculator.Calculate(slice, EmptyPrices, EmptyFxRates).Summary.TotalPortfolioValuePln
-                : 0m;
-        }
-
-        return results;
     }
 
     private static List<DateOnly> EnumerateMonths(DateOnly startMonth, DateOnly endMonth)
